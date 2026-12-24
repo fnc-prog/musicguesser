@@ -1,4 +1,4 @@
-# BlipGuess (Music Guesser)
+# PerverGuess (Music Guesser)
 
 Spotify çalma listelerinle zamana karşı (Time Attack) oynanan, minimalist, koyu temalı ve neon vurgulu şarkı tahmin oyunu.
 

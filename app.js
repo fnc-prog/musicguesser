@@ -1,5 +1,5 @@
 /* =====================================================
-   BlipGuess — Time-Attack Music Guessing Game Engine
+   PerverGuess — Time-Attack Music Guessing Game Engine
    ===================================================== */
 
 (() => {
@@ -551,8 +551,8 @@
       vizFallbackPhase += !audio.paused ? 0.085 : 0.02;
 
       const grad = ctx.createLinearGradient(startX, 0, startX + usableW, 0);
-      grad.addColorStop(0, "#1db954");
-      grad.addColorStop(0.5, "#22e66b");
+      grad.addColorStop(0, "#9333ea");
+      grad.addColorStop(0.5, "#c084fc");
       grad.addColorStop(1, "#00e5ff");
       ctx.fillStyle = grad;
 

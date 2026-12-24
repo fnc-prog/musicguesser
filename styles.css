@@ -1,5 +1,5 @@
 /* =====================================================
-   BlipGuess — Minimalist Dark Neon Time-Attack Styles
+   PerverGuess — Minimalist Dark Neon Time-Attack Styles
    ===================================================== */
 
 :root {
@@ -12,9 +12,9 @@
   --text-muted: #8b95a7;
   --text-dim: #5d6678;
 
-  --green: #1db954;
-  --green-bright: #22e66b;
-  --green-glow: rgba(29, 185, 84, 0.35);
+  --green: #9333ea;
+  --green-bright: #c084fc;
+  --green-glow: rgba(168, 85, 247, 0.42);
   --cyan: #00e5ff;
   --cyan-glow: rgba(0, 229, 255, 0.25);
   --amber: #ffb020;
@@ -244,7 +244,7 @@ body {
 }
 
 .screen-flash.flash-correct {
-  background: radial-gradient(circle at center, rgba(34, 230, 107, 0.18) 0%, transparent 65%);
+  background: radial-gradient(circle at center, rgba(192, 132, 252, 0.18) 0%, transparent 65%);
   animation: flashOut 0.45s ease-out forwards;
 }
 
@@ -283,9 +283,9 @@ body {
 }
 
 .toast-streak {
-  color: #05130a;
+  color: #0e041a;
   background: linear-gradient(90deg, var(--green-bright), var(--cyan));
-  box-shadow: 0 0 28px rgba(34, 230, 107, 0.55);
+  box-shadow: 0 0 28px rgba(192, 132, 252, 0.55);
 }
 
 .toast-info {
@@ -412,7 +412,7 @@ body {
 
 .url-field:focus-within {
   border-color: var(--green-bright);
-  box-shadow: 0 0 0 3px rgba(29, 185, 84, 0.16), 0 0 28px rgba(29, 185, 84, 0.18);
+  box-shadow: 0 0 0 3px rgba(147, 51, 234, 0.16), 0 0 28px rgba(147, 51, 234, 0.18);
 }
 
 .url-field.error {
@@ -615,10 +615,10 @@ body {
 }
 
 .duration-option.active {
-  background: rgba(29, 185, 84, 0.14);
-  border-color: rgba(34, 230, 107, 0.45);
+  background: rgba(147, 51, 234, 0.14);
+  border-color: rgba(192, 132, 252, 0.45);
   color: var(--green-bright);
-  box-shadow: 0 0 18px rgba(29, 185, 84, 0.14);
+  box-shadow: 0 0 18px rgba(147, 51, 234, 0.14);
 }
 
 /* Buttons */
@@ -631,20 +631,20 @@ body {
   border: none;
   border-radius: var(--radius-md);
   padding: 16px 24px;
-  background: linear-gradient(135deg, var(--green-bright), #16a34a);
-  color: #041209;
+  background: linear-gradient(135deg, #a855f7, #7c3aed);
+  color: #ffffff;
   font-family: var(--font-display);
   font-size: 1.05rem;
   font-weight: 700;
   letter-spacing: -0.01em;
   cursor: pointer;
-  box-shadow: 0 10px 30px rgba(29, 185, 84, 0.32);
+  box-shadow: 0 10px 30px rgba(147, 51, 234, 0.32);
   transition: transform 0.16s ease, box-shadow 0.2s ease, opacity 0.2s ease;
 }
 
 .btn-primary:hover:not(:disabled) {
   transform: translateY(-2px);
-  box-shadow: 0 14px 36px rgba(34, 230, 107, 0.45);
+  box-shadow: 0 14px 36px rgba(192, 132, 252, 0.45);
 }
 
 .btn-primary:active:not(:disabled) {
@@ -663,8 +663,8 @@ body {
 }
 
 @keyframes btnReady {
-  0%, 100% { box-shadow: 0 10px 30px rgba(29, 185, 84, 0.32); }
-  50% { box-shadow: 0 12px 42px rgba(34, 230, 107, 0.52); }
+  0%, 100% { box-shadow: 0 10px 30px rgba(147, 51, 234, 0.32); }
+  50% { box-shadow: 0 12px 42px rgba(192, 132, 252, 0.52); }
 }
 
 .btn-secondary {
@@ -701,11 +701,11 @@ body {
   width: 168px;
   height: 168px;
   border-radius: 50%;
-  border: 3px solid rgba(34, 230, 107, 0.45);
-  box-shadow: 0 0 60px var(--green-glow), inset 0 0 40px rgba(29, 185, 84, 0.15);
+  border: 3px solid rgba(192, 132, 252, 0.45);
+  box-shadow: 0 0 60px var(--green-glow), inset 0 0 40px rgba(147, 51, 234, 0.15);
   display: grid;
   place-items: center;
-  background: rgba(10, 18, 16, 0.55);
+  background: rgba(18, 10, 28, 0.6);
 }
 
 .countdown-number {
@@ -833,13 +833,13 @@ body {
   gap: 5px;
   padding: 5px 13px;
   border-radius: var(--radius-pill);
-  background: rgba(34, 230, 107, 0.14);
-  border: 1px solid rgba(34, 230, 107, 0.4);
+  background: rgba(192, 132, 252, 0.14);
+  border: 1px solid rgba(192, 132, 252, 0.4);
   color: var(--green-bright);
   font-family: var(--font-display);
   font-weight: 700;
   font-size: 0.9rem;
-  box-shadow: 0 0 20px rgba(29, 185, 84, 0.2);
+  box-shadow: 0 0 20px rgba(147, 51, 234, 0.2);
 }
 
 .remaining-label {
@@ -865,8 +865,8 @@ body {
   gap: 8px;
   padding: 6px 14px;
   border-radius: var(--radius-pill);
-  background: rgba(29, 185, 84, 0.14);
-  border: 1px solid rgba(34, 230, 107, 0.36);
+  background: rgba(147, 51, 234, 0.14);
+  border: 1px solid rgba(192, 132, 252, 0.36);
   color: var(--green-bright);
   font-size: 0.85rem;
   font-weight: 600;
@@ -885,7 +885,7 @@ body {
   height: 18px;
   border-radius: 50%;
   background: var(--green-bright);
-  color: #05130a;
+  color: #0e041a;
   display: grid;
   place-items: center;
   font-size: 0.72rem;
@@ -987,7 +987,7 @@ body {
 
 .guess-box.state-correct {
   border-color: var(--green-bright);
-  box-shadow: 0 0 0 4px rgba(34, 230, 107, 0.25), 0 0 32px var(--green-glow);
+  box-shadow: 0 0 0 4px rgba(192, 132, 252, 0.25), 0 0 32px var(--green-glow);
 }
 
 .guess-box.state-wrong {
@@ -1036,7 +1036,7 @@ body {
 
 .guess-submit:hover {
   background: var(--green-bright);
-  color: #041209;
+  color: #ffffff;
 }
 
 /* Autocomplete dropdown opens upward when near bottom, or downward gracefully */
@@ -1069,7 +1069,7 @@ body {
 
 .autocomplete-item:hover,
 .autocomplete-item.selected {
-  background: rgba(29, 185, 84, 0.16);
+  background: rgba(147, 51, 234, 0.16);
 }
 
 .ac-title {
@@ -1199,8 +1199,8 @@ kbd {
 
 .results-tag.completed {
   color: var(--green-bright);
-  background: rgba(34, 230, 107, 0.12);
-  border-color: rgba(34, 230, 107, 0.36);
+  background: rgba(192, 132, 252, 0.12);
+  border-color: rgba(192, 132, 252, 0.36);
 }
 
 .results-score-wrap {
@@ -1219,7 +1219,7 @@ kbd {
   -webkit-background-clip: text;
   background-clip: text;
   color: transparent;
-  filter: drop-shadow(0 0 28px rgba(34, 230, 107, 0.35));
+  filter: drop-shadow(0 0 28px rgba(192, 132, 252, 0.35));
 }
 
 .results-score-label {
@@ -1323,8 +1323,8 @@ kbd {
 }
 
 .summary-item.correct {
-  border-color: rgba(34, 230, 107, 0.25);
-  background: rgba(29, 185, 84, 0.06);
+  border-color: rgba(192, 132, 252, 0.25);
+  background: rgba(147, 51, 234, 0.06);
 }
 
 .summary-item.skipped {
@@ -1377,7 +1377,7 @@ kbd {
 }
 
 .summary-item.correct .summary-badge {
-  background: rgba(34, 230, 107, 0.16);
+  background: rgba(192, 132, 252, 0.16);
   color: var(--green-bright);
 }
 
@@ -1408,7 +1408,7 @@ kbd {
 .summary-play-btn.playing {
   background: var(--green-bright);
   border-color: var(--green-bright);
-  color: #05130a;
+  color: #0e041a;
 }
 
 /* Scrollbar styling */

@@ -1,5 +1,5 @@
 /* =====================================================
-   BlipGuess — Zero-Dependency Node.js Server & Proxy
+   PerverGuess — Zero-Dependency Node.js Server & Proxy
    Handles:
    - Static files (supports both / and /musicguesser/)
    - Spotify playlist extraction (no API key required)
@@ -690,5 +690,5 @@ const server = http.createServer((req, res) => {
 });
 
 server.listen(PORT, HOST, () => {
-  console.log(`BlipGuess server running on http://${HOST}:${PORT} (base path: ${BASE_PATH || "/"})`);
+  console.log(`PerverGuess server running on http://${HOST}:${PORT} (base path: ${BASE_PATH || "/"})`);
 });
