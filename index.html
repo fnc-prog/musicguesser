@@ -1,0 +1,331 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="description" content="Spotify çalma listelerinle zamana karşı şarkı tahmin oyunu." />
+  <title>BlipGuess — Zamana Karşı Şarkı Tahmin Oyunu</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link
+    href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Space+Grotesk:wght@500;600;700&display=swap"
+    rel="stylesheet"
+  />
+  <link rel="stylesheet" href="styles.css" />
+</head>
+<body>
+  <!-- Subtle ambient neon background -->
+  <div class="ambient-bg" aria-hidden="true">
+    <div class="glow glow-green"></div>
+    <div class="glow glow-cyan"></div>
+    <div class="grid-overlay"></div>
+  </div>
+
+  <!-- Top edge timer progress bar (visible during gameplay) -->
+  <div class="top-progress" id="topProgress" aria-hidden="true">
+    <div class="top-progress-fill" id="topProgressFill"></div>
+  </div>
+
+  <!-- Sound toggle floating corner control -->
+  <div class="corner-controls">
+    <button
+      type="button"
+      id="volumeToggle"
+      class="icon-btn"
+      title="Ses efektlerini aç/kapat"
+      aria-label="Ses efektlerini aç/kapat"
+    >
+      <svg id="iconSoundOn" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+        <polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"></polygon>
+        <path d="M15.54 8.46a5 5 0 0 1 0 7.07"></path>
+        <path d="M19.07 4.93a10 10 0 0 1 0 14.14"></path>
+      </svg>
+      <svg id="iconSoundOff" class="hidden" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+        <polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"></polygon>
+        <line x1="23" y1="9" x2="17" y2="15"></line>
+        <line x1="17" y1="9" x2="23" y2="15"></line>
+      </svg>
+    </button>
+    <div class="volume-slider-wrap" title="Müzik sesi">
+      <input type="range" id="musicVolume" min="0" max="1" step="0.05" value="0.8" aria-label="Müzik sesi" />
+    </div>
+  </div>
+
+  <!-- Toast / Streak banner -->
+  <div class="toast-layer" id="toastLayer" aria-live="polite"></div>
+
+  <!-- Screen flash overlay (green correct / red wrong) -->
+  <div class="screen-flash" id="screenFlash" aria-hidden="true"></div>
+
+  <main class="app-shell">
+    <!-- ==================== HOME VIEW ==================== -->
+    <section id="view-home" class="view view-active" aria-label="Ana Ekran">
+      <div class="home-card">
+        <header class="brand-header">
+          <div class="brand-logo" aria-hidden="true">
+            <span class="eq-bar b1"></span>
+            <span class="eq-bar b2"></span>
+            <span class="eq-bar b3"></span>
+            <span class="eq-bar b4"></span>
+          </div>
+          <h1 class="brand-title">blip<span>guess</span></h1>
+        </header>
+
+        <form id="playlistForm" class="setup-stack" autocomplete="off">
+          <!-- Playlist URL input -->
+          <div class="input-group">
+            <label for="playlistInput" class="sr-only">Spotify Playlist Linki</label>
+            <div class="url-field" id="urlField">
+              <span class="url-icon" aria-hidden="true">
+                <svg viewBox="0 0 24 24" width="20" height="20" fill="currentColor">
+                  <path d="M12 2C6.477 2 2 6.477 2 12s4.477 10 10 10 10-4.477 10-10S17.523 2 12 2zm4.586 14.424a.622.622 0 0 1-.857.207c-2.348-1.435-5.304-1.76-8.785-.964a.622.622 0 1 1-.277-1.215c3.809-.87 7.076-.496 9.712 1.115a.623.623 0 0 1 .207.857zm1.224-2.723a.78.78 0 0 1-1.072.257c-2.687-1.652-6.785-2.131-9.965-1.166a.78.78 0 0 1-.973-.519.781.781 0 0 1 .519-.972c3.632-1.102 8.147-.568 11.234 1.328a.78.78 0 0 1 .257 1.072zm.105-2.835C14.692 8.95 9.375 8.775 6.297 9.71a.935.935 0 1 1-.543-1.79c3.532-1.072 9.404-.865 13.115 1.338a.936.936 0 0 1-.954 1.608z"/>
+                </svg>
+              </span>
+              <input
+                type="text"
+                id="playlistInput"
+                placeholder="Spotify playlist linkini yapıştır..."
+                spellcheck="false"
+                inputmode="url"
+                aria-describedby="playlistStatus"
+              />
+              <button
+                type="button"
+                id="clearUrlBtn"
+                class="clear-btn hidden"
+                aria-label="Linki temizle"
+                title="Temizle"
+              >
+                <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round">
+                  <line x1="18" y1="6" x2="6" y2="18"></line>
+                  <line x1="6" y1="6" x2="18" y2="18"></line>
+                </svg>
+              </button>
+              <button type="button" id="loadBtn" class="load-chip">Yükle</button>
+            </div>
+
+            <!-- Live status & progress -->
+            <div id="playlistStatus" class="playlist-status" aria-live="polite">
+              <div id="statusRow" class="status-row">
+                <span id="statusDot" class="status-dot"></span>
+                <span id="statusText" class="status-text"></span>
+              </div>
+              <div id="loadProgressWrap" class="load-progress hidden">
+                <div id="loadProgressFill" class="load-progress-fill"></div>
+              </div>
+            </div>
+
+            <!-- Subtle quick demo option -->
+            <div id="demoRow" class="demo-row">
+              <button type="button" id="demoBtn" class="ghost-link">
+                Örnek çalma listesiyle hemen dene →
+              </button>
+            </div>
+          </div>
+
+          <!-- Duration selector -->
+          <div class="duration-group" role="radiogroup" aria-label="Oyun süresi">
+            <button
+              type="button"
+              class="duration-option"
+              data-duration="30"
+              role="radio"
+              aria-checked="false"
+            >
+              30 Saniye
+            </button>
+            <button
+              type="button"
+              class="duration-option active"
+              data-duration="60"
+              role="radio"
+              aria-checked="true"
+            >
+              60 Saniye
+            </button>
+          </div>
+
+          <!-- Start button -->
+          <button type="button" id="startBtn" class="btn-primary" disabled>
+            <span>Oyunu Başlat</span>
+            <svg viewBox="0 0 24 24" width="20" height="20" fill="currentColor" aria-hidden="true">
+              <polygon points="6 4 20 12 6 20 6 4"></polygon>
+            </svg>
+          </button>
+        </form>
+      </div>
+    </section>
+
+    <!-- ==================== COUNTDOWN VIEW ==================== -->
+    <section id="view-countdown" class="view" aria-label="Geri Sayım">
+      <div class="countdown-stage">
+        <div class="countdown-ring">
+          <span id="countdownNumber" class="countdown-number">3</span>
+        </div>
+        <p class="countdown-label">Hazırlan!</p>
+      </div>
+    </section>
+
+    <!-- ==================== PLAYING VIEW ==================== -->
+    <section id="view-game" class="view" aria-label="Oyun Ekranı">
+      <!-- Top HUD -->
+      <header class="game-hud">
+        <div class="hud-stat hud-timer-wrap">
+          <span class="hud-label">SÜRE</span>
+          <span id="hudTimer" class="hud-value hud-timer">01:00</span>
+        </div>
+
+        <div class="hud-center">
+          <div id="streakPill" class="streak-pill hidden">
+            <span class="streak-flame">🔥</span>
+            <span id="streakCount">2x</span>
+          </div>
+          <div id="remainingLabel" class="remaining-label"></div>
+        </div>
+
+        <div class="hud-stat hud-score-wrap">
+          <span class="hud-label">SKOR</span>
+          <span id="hudScore" class="hud-value hud-score">0</span>
+        </div>
+      </header>
+
+      <!-- Visualizer stage -->
+      <div class="stage-center">
+        <div id="lastReveal" class="last-reveal hidden" aria-live="polite">
+          <span class="last-reveal-badge">✓</span>
+          <span id="lastRevealText"></span>
+        </div>
+
+        <div class="visualizer-shell" id="visualizerShell">
+          <canvas id="visualizerCanvas" width="520" height="170"></canvas>
+          <button
+            type="button"
+            id="audioPlayStateBtn"
+            class="viz-play-indicator"
+            title="Çalan yeri tekrar dinle"
+            aria-label="Çalan yeri tekrar dinle"
+          >
+            <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+              <polyline points="1 4 1 10 7 10"></polyline>
+              <path d="M3.51 15a9 9 0 1 0 2.13-9.36L1 10"></path>
+            </svg>
+          </button>
+          <div id="audioLoader" class="audio-loader hidden" aria-hidden="true">
+            <span class="spinner"></span>
+          </div>
+        </div>
+      </div>
+
+      <!-- Guess input + autocomplete -->
+      <div class="guess-zone">
+        <div class="guess-box" id="guessBox">
+          <input
+            type="text"
+            id="guessInput"
+            placeholder="Şarkı adını yaz..."
+            autocomplete="off"
+            autocorrect="off"
+            autocapitalize="off"
+            spellcheck="false"
+            role="combobox"
+            aria-autocomplete="list"
+            aria-expanded="false"
+            aria-controls="autocompleteList"
+          />
+          <button type="button" id="submitGuessBtn" class="guess-submit" aria-label="Tahmin et">
+            <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round">
+              <polyline points="9 18 15 12 9 6"></polyline>
+            </svg>
+          </button>
+
+          <ul id="autocompleteList" class="autocomplete-list hidden" role="listbox"></ul>
+        </div>
+
+        <!-- Action controls -->
+        <div class="game-actions">
+          <button type="button" id="replayBtn" class="action-btn" title="Klibi baştan oynat">
+            <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+              <polyline points="1 4 1 10 7 10"></polyline>
+              <path d="M3.51 15a9 9 0 1 0 2.13-9.36L1 10"></path>
+            </svg>
+            <span>Tekrar</span>
+            <kbd>Space</kbd>
+          </button>
+
+          <button type="button" id="rewindBtn" class="action-btn" title="3 saniye geri al">
+            <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+              <polygon points="11 19 2 12 11 5 11 19"></polygon>
+              <polygon points="22 19 13 12 22 5 22 19"></polygon>
+            </svg>
+            <span>-3 sn</span>
+            <kbd>←</kbd>
+          </button>
+
+          <button type="button" id="skipBtn" class="action-btn action-skip" title="Pas geç ve yeni şarkıya geç">
+            <span>Geç / Yeni Şarkı</span>
+            <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+              <polygon points="5 4 15 12 5 20 5 4"></polygon>
+              <line x1="19" y1="5" x2="19" y2="19"></line>
+            </svg>
+            <kbd>Tab</kbd>
+          </button>
+        </div>
+
+        <button type="button" id="quitBtn" class="quit-link">Turu Bitir</button>
+      </div>
+    </section>
+
+    <!-- ==================== RESULTS VIEW ==================== -->
+    <section id="view-results" class="view" aria-label="Oyun Sonu">
+      <div class="results-card">
+        <div class="results-hero">
+          <span id="resultsTag" class="results-tag">SÜRE DOLDU</span>
+          <div class="results-score-wrap">
+            <span id="resultsScore" class="results-score">0</span>
+            <span class="results-score-label">Doğru Tahmin</span>
+          </div>
+          <p id="resultsPlaylistName" class="results-playlist-name"></p>
+        </div>
+
+        <div class="results-stats">
+          <div class="stat-box">
+            <span id="statAccuracy" class="stat-value">0%</span>
+            <span class="stat-label">İsabet</span>
+          </div>
+          <div class="stat-box">
+            <span id="statBestStreak" class="stat-value">0x</span>
+            <span class="stat-label">En İyi Seri</span>
+          </div>
+          <div class="stat-box">
+            <span id="statAvgTime" class="stat-value">-</span>
+            <span class="stat-label">Ort. Süre</span>
+          </div>
+        </div>
+
+        <div class="results-buttons">
+          <button type="button" id="replayRoundBtn" class="btn-primary">
+            <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round">
+              <polyline points="23 4 23 10 17 10"></polyline>
+              <path d="M20.49 15a9 9 0 1 1-2.12-9.36L23 10"></path>
+            </svg>
+            <span>Aynı Playlist ile Tekrar Oyna</span>
+          </button>
+          <button type="button" id="newPlaylistBtn" class="btn-secondary">
+            Yeni Playlist Gir
+          </button>
+        </div>
+
+        <div class="summary-section">
+          <h2 class="summary-heading">
+            Şarkı Özeti
+            <span id="summaryCount" class="summary-count">0</span>
+          </h2>
+          <ul id="summaryList" class="summary-list"></ul>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <script src="app.js"></script>
+</body>
+</html>
