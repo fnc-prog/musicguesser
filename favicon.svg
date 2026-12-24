@@ -1,0 +1,38 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" width="64" height="64">
+  <defs>
+    <radialGradient id="bgGlow" cx="50%" cy="55%" r="55%">
+      <stop offset="0%" stop-color="#a855f7" stop-opacity="0.42" />
+      <stop offset="65%" stop-color="#7c3aed" stop-opacity="0.1" />
+      <stop offset="100%" stop-color="#090612" stop-opacity="0" />
+    </radialGradient>
+    <linearGradient id="barGrad" x1="0%" y1="0%" x2="0%" y2="100%">
+      <stop offset="0%" stop-color="#00e5ff" />
+      <stop offset="42%" stop-color="#c084fc" />
+      <stop offset="100%" stop-color="#7c3aed" />
+    </linearGradient>
+    <linearGradient id="borderGrad" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#c084fc" stop-opacity="0.65" />
+      <stop offset="50%" stop-color="#7c3aed" stop-opacity="0.28" />
+      <stop offset="100%" stop-color="#00e5ff" stop-opacity="0.5" />
+    </linearGradient>
+    <filter id="glow" x="-30%" y="-30%" width="160%" height="160%">
+      <feGaussianBlur stdDeviation="2.2" result="blur" />
+      <feMerge>
+        <feMergeNode in="blur" />
+        <feMergeNode in="SourceGraphic" />
+      </feMerge>
+    </filter>
+  </defs>
+
+  <!-- Rounded dark tile -->
+  <rect x="2" y="2" width="60" height="60" rx="15" fill="#090612" stroke="url(#borderGrad)" stroke-width="2" />
+  <rect x="2" y="2" width="60" height="60" rx="15" fill="url(#bgGlow)" />
+
+  <!-- Equalizer bars matching PerverGuess brand mark -->
+  <g fill="url(#barGrad)" filter="url(#glow)">
+    <rect x="14.5" y="29" width="6.5" height="19" rx="3.25" />
+    <rect x="24" y="16" width="6.5" height="32" rx="3.25" />
+    <rect x="33.5" y="24" width="6.5" height="24" rx="3.25" />
+    <rect x="43" y="19" width="6.5" height="29" rx="3.25" />
+  </g>
+</svg>
