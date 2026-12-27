@@ -857,7 +857,7 @@ function serveStatic(res, reqPath) {
     res.writeHead(200, {
       "Content-Type": contentType,
       "Content-Length": stat.size,
-      "Cache-Control": ext === ".html" ? "no-cache" : "public, max-age=300",
+      "Cache-Control": [".html", ".css", ".js"].includes(ext) ? "no-cache" : "public, max-age=300",
     });
     fs.createReadStream(filePath).pipe(res);
   });
