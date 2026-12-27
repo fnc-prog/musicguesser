@@ -13,7 +13,7 @@
     href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Space+Grotesk:wght@500;600;700&display=swap"
     rel="stylesheet"
   />
-  <link rel="stylesheet" href="styles.css?v=20261227b" />
+  <link rel="stylesheet" href="styles.css?v=20261227c" />
 </head>
 <body>
   <!-- Subtle ambient neon background -->
@@ -283,6 +283,25 @@
 
             <!-- Mode summary note for other modes -->
             <div id="opt-note" class="mode-note hidden"></div>
+
+            <!-- Round count selector (hidden in Speedrun mode) -->
+            <div id="opt-rounds" class="rounds-wrap">
+              <span class="rounds-label">TUR SAYISI</span>
+              <div class="duration-group rounds-group" role="radiogroup" aria-label="Tur sayısı">
+                <button type="button" class="round-option" data-rounds="5" role="radio" aria-checked="false">
+                  5 Tur
+                </button>
+                <button type="button" class="round-option active" data-rounds="10" role="radio" aria-checked="true">
+                  10 Tur
+                </button>
+                <button type="button" class="round-option" data-rounds="15" role="radio" aria-checked="false">
+                  15 Tur
+                </button>
+                <button type="button" class="round-option" data-rounds="20" role="radio" aria-checked="false">
+                  20 Tur
+                </button>
+              </div>
+            </div>
           </div>
 
           <!-- Start button -->
@@ -548,6 +567,6 @@
     </section>
   </main>
 
-  <script src="app.js?v=20261227b"></script>
+  <script src="app.js?v=20261227c"></script>
 </body>
 </html>

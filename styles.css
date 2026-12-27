@@ -1670,6 +1670,55 @@ kbd {
 /* Sub-options panel */
 .mode-sub-options {
   width: 100%;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.rounds-wrap {
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+}
+
+.rounds-label {
+  font-family: var(--font-display);
+  font-size: 0.7rem;
+  font-weight: 700;
+  letter-spacing: 0.14em;
+  color: var(--text-dim);
+  padding-left: 2px;
+}
+
+.rounds-group {
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+}
+
+.round-option {
+  appearance: none;
+  -webkit-appearance: none;
+  border: 1px solid transparent;
+  background: transparent;
+  color: var(--text-muted);
+  font-family: var(--font-display);
+  font-size: 0.9rem;
+  font-weight: 600;
+  padding: 11px 8px;
+  border-radius: var(--radius-sm);
+  cursor: pointer;
+  transition: all 0.18s ease;
+  white-space: nowrap;
+}
+
+.round-option:hover {
+  color: var(--text);
+}
+
+.round-option.active {
+  background: rgba(147, 51, 234, 0.16);
+  border-color: rgba(192, 132, 252, 0.5);
+  color: var(--green-bright);
+  box-shadow: 0 0 18px rgba(147, 51, 234, 0.22);
 }
 
 .sub-option {
@@ -2055,6 +2104,10 @@ kbd {
   }
 
   .results-stats-4 {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .rounds-group {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
 

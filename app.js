@@ -153,6 +153,7 @@
     curatedBtn: $("curatedBtn"),
     modeButtons: Array.from(document.querySelectorAll("[data-mode]")),
     durationButtons: Array.from(document.querySelectorAll(".duration-option")),
+    roundButtons: Array.from(document.querySelectorAll(".round-option")),
     speedPreButtons: Array.from(document.querySelectorAll("[data-speed-rate]")),
     lofiPreButtons: Array.from(document.querySelectorAll("[data-lofi-type]")),
     stemPreButtons: Array.from(document.querySelectorAll("[data-stem-type]")),
@@ -161,6 +162,7 @@
     optLofi: $("opt-lofi"),
     optStem: $("opt-stem"),
     optNote: $("opt-note"),
+    optRounds: $("opt-rounds"),
     startBtn: $("startBtn"),
     startBtnLabel: $("startBtnLabel"),
 
@@ -255,6 +257,7 @@
     playlistId: "",
     tracks: [],
     duration: 60, // for classic mode (30 or 60)
+    totalRounds: 10, // 5, 10, 15, or 20 (hidden in speedrun)
     sfxEnabled: true,
     volume: 0.8,
 
@@ -887,6 +890,9 @@
     const note = MODES[modeId].note;
     dom.optNote.classList.toggle("hidden", !note);
     dom.optNote.textContent = note;
+
+    // Hide round selector in Speedrun (time-attack endless until 00:00)
+    dom.optRounds.classList.toggle("hidden", modeId === "speedrun");
 
     if (pushHash && window.location.hash !== `#${modeId}`) {
       window.history.replaceState(null, "", `#${modeId}`);
@@ -1555,7 +1561,7 @@
     const isClue = !isAudio;
 
     dom.activeModePill.textContent = modeCfg.name;
-    dom.hudLeftLabel.textContent = modeCfg.timed ? "SÜRE" : "ŞARKI";
+    dom.hudLeftLabel.textContent = modeCfg.timed ? "SÜRE" : "TUR";
 
     // Stage visibility
     dom.visualizerShell.classList.toggle("hidden", !isAudio);
@@ -1579,7 +1585,11 @@
       ? state.tracks.filter((t) => Boolean(t.previewUrl))
       : state.tracks.slice();
 
-    state.pool = shuffle(eligible);
+    const shuffled = shuffle(eligible);
+    state.pool =
+      state.mode === "speedrun"
+        ? shuffled
+        : shuffled.slice(0, Math.min(state.totalRounds, shuffled.length));
     state.totalInRound = state.pool.length;
     state.askedCount = 0;
     state.currentTrack = null;
@@ -1647,9 +1657,13 @@
 
   function updateHudCounters() {
     const remaining = state.pool.length + (state.currentTrack ? 1 : 0);
-    dom.remainingLabel.textContent = `${remaining} şarkı kaldı`;
-    if (!MODES[state.mode].timed) {
-      dom.hudTimer.textContent = `${state.askedCount}/${state.totalInRound}`;
+    if (state.mode === "speedrun") {
+      dom.remainingLabel.textContent = `${remaining} şarkı kaldı`;
+    } else if (MODES[state.mode].timed) {
+      dom.remainingLabel.textContent = `Tur ${state.askedCount} / ${state.totalInRound}`;
+    } else {
+      dom.hudTimer.textContent = `${state.askedCount} / ${state.totalInRound}`;
+      dom.remainingLabel.textContent = `Tur ${state.askedCount} / ${state.totalInRound}`;
     }
     dom.hudScore.textContent = String(state.points);
     dom.hudCorrectSub.textContent = `${state.correctCount} doğru`;
@@ -1858,7 +1872,12 @@
     }
     state.currentTrack = null;
 
-    dom.resultsTag.textContent = reason === "completed" ? "TÜM LİSTE BİTTİ!" : "OYUN BİTTİ";
+    dom.resultsTag.textContent =
+      reason === "completed"
+        ? state.mode === "speedrun"
+          ? "TÜM LİSTE BİTTİ!"
+          : "TÜM TURLAR BİTTİ!"
+        : "OYUN BİTTİ";
     dom.resultsTag.classList.toggle("completed", reason === "completed");
     dom.resultsModeBadge.textContent = MODES[state.mode].label;
     dom.resultsScore.textContent = String(state.points);
@@ -2078,6 +2097,17 @@
     btn.addEventListener("click", () => {
       state.duration = parseInt(btn.dataset.duration, 10) || 60;
       dom.durationButtons.forEach((b) => {
+        const active = b === btn;
+        b.classList.toggle("active", active);
+        b.setAttribute("aria-checked", String(active));
+      });
+    });
+  });
+
+  dom.roundButtons.forEach((btn) => {
+    btn.addEventListener("click", () => {
+      state.totalRounds = parseInt(btn.dataset.rounds, 10) || 10;
+      dom.roundButtons.forEach((b) => {
         const active = b === btn;
         b.classList.toggle("active", active);
         b.setAttribute("aria-checked", String(active));
