@@ -16,6 +16,11 @@
   const SNIPPET_LEN_SEC = 5;
   const SPEEDRUN_START_SEC = 60;
   const SPEEDRUN_BONUS_SEC = 5;
+  const SPEEDRUN_LEVELS = {
+    fast: { label: "HIZLI", startRate: 1.15, step: 0.07, maxRate: 1.85 },
+    turbo: { label: "TURBO", startRate: 1.35, step: 0.09, maxRate: 2.0 },
+    extreme: { label: "EKSTREM", startRate: 1.6, step: 0.11, maxRate: 2.25 },
+  };
 
   const MODES = {
     classic: {
@@ -66,7 +71,7 @@
       usesAudio: true,
       timed: true,
       allowRewind: true,
-      note: "60 saniye ile başla! Her doğru tahminde süreye +5 saniye eklenir.",
+      note: "60 sn ile başla! Şarkılar her doğruda hızlanır ve anında geçer (+5 sn).",
     },
     speed_mod: {
       id: "speed_mod",
@@ -157,10 +162,12 @@
     speedPreButtons: Array.from(document.querySelectorAll("[data-speed-rate]")),
     lofiPreButtons: Array.from(document.querySelectorAll("[data-lofi-type]")),
     stemPreButtons: Array.from(document.querySelectorAll("[data-stem-type]")),
+    speedrunPreButtons: Array.from(document.querySelectorAll("[data-speedrun-level]")),
     optClassic: $("opt-classic"),
     optSpeedMod: $("opt-speed_mod"),
     optLofi: $("opt-lofi"),
     optStem: $("opt-stem"),
+    optSpeedrun: $("opt-speedrun"),
     optNote: $("opt-note"),
     optRounds: $("opt-rounds"),
     startBtn: $("startBtn"),
@@ -264,6 +271,7 @@
     // Mode configuration
     mode: "classic",
     speedRate: 0.6,        // 0.6 (slowed) or 1.5 (sped up)
+    speedrunLevel: "turbo", // fast | turbo | extreme
     lofiType: "underwater", // underwater (400Hz) or bit8
     stemType: "instrumental", // instrumental or acapella
 
@@ -336,6 +344,61 @@
   let isReversePlaying = false;
   let vizRaf = null;
   let vizFallbackPhase = 0;
+
+  // In-memory Blob prefetch cache for zero-latency transitions (especially Speedrun)
+  const prefetchBlobUrls = new Map(); // rawUrl -> blobUrl
+  const prefetchInFlight = new Map(); // rawUrl -> AbortController
+
+  function getSpeedrunConfig() {
+    return SPEEDRUN_LEVELS[state.speedrunLevel] || SPEEDRUN_LEVELS.turbo;
+  }
+
+  function getSpeedrunPlaybackRate() {
+    const cfg = getSpeedrunConfig();
+    const rate = cfg.startRate + state.correctCount * cfg.step;
+    return Math.min(cfg.maxRate, Math.round(rate * 100) / 100);
+  }
+
+  function clearPrefetchCache() {
+    for (const ctrl of prefetchInFlight.values()) {
+      try {
+        ctrl.abort();
+      } catch {
+        // ignore
+      }
+    }
+    prefetchInFlight.clear();
+    for (const blobUrl of prefetchBlobUrls.values()) {
+      try {
+        URL.revokeObjectURL(blobUrl);
+      } catch {
+        // ignore
+      }
+    }
+    prefetchBlobUrls.clear();
+  }
+
+  function prefetchUpcomingTracks(count = 2) {
+    if (!MODES[state.mode].usesAudio || state.mode === "reverse") return;
+    const upcoming = state.pool.slice(-count).reverse();
+    for (const t of upcoming) {
+      const url = t?.previewUrl;
+      if (!url || prefetchBlobUrls.has(url) || prefetchInFlight.has(url)) continue;
+      const ctrl = new AbortController();
+      prefetchInFlight.set(url, ctrl);
+      fetch(resolvePlayableUrl(url), { signal: ctrl.signal })
+        .then((res) => (res.ok ? res.blob() : null))
+        .then((blob) => {
+          prefetchInFlight.delete(url);
+          if (blob && state.phase === "playing") {
+            prefetchBlobUrls.set(url, URL.createObjectURL(blob));
+          }
+        })
+        .catch(() => {
+          prefetchInFlight.delete(url);
+        });
+    }
+  }
 
   function apiUrl(path) {
     return `api/${path.replace(/^\/+/, "")}`;
@@ -439,6 +502,9 @@
     if (state.mode === "speed_mod") {
       setPitchPreserve(false);
       audio.playbackRate = state.speedRate;
+    } else if (state.mode === "speedrun") {
+      setPitchPreserve(true);
+      audio.playbackRate = getSpeedrunPlaybackRate();
     } else {
       setPitchPreserve(true);
       audio.playbackRate = 1.0;
@@ -596,6 +662,7 @@
 
     stopReverseSource();
     reverseBuffer = null;
+    clearPrefetchCache();
 
     audio.pause();
     audio.playbackRate = 1.0;
@@ -775,6 +842,9 @@
       bonus = hintLevel === 0 ? 50 : hintLevel === 1 ? 25 : 0;
     } else {
       bonus = Math.max(0, Math.round(50 * Math.max(0, 1 - elapsedSec / 15)));
+      if (mode === "speedrun") {
+        bonus += Math.round((getSpeedrunPlaybackRate() - 1) * 50);
+      }
     }
 
     const mult = comboMultiplierForStreak(streakAfter);
@@ -886,6 +956,7 @@
     dom.optSpeedMod.classList.toggle("hidden", modeId !== "speed_mod");
     dom.optLofi.classList.toggle("hidden", modeId !== "lofi");
     dom.optStem.classList.toggle("hidden", modeId !== "stem");
+    dom.optSpeedrun.classList.toggle("hidden", modeId !== "speedrun");
 
     const note = MODES[modeId].note;
     dom.optNote.classList.toggle("hidden", !note);
@@ -1088,7 +1159,7 @@
 
   function syncLiveModeBar() {
     const mode = state.mode;
-    const showBar = ["speed_mod", "lofi", "stem", "reverse", "random_snippet"].includes(mode);
+    const showBar = ["speed_mod", "lofi", "stem", "reverse", "random_snippet", "speedrun"].includes(mode);
     dom.gameModeBar.classList.toggle("hidden", !showBar);
 
     dom.liveSpeedToggle.classList.toggle("hidden", mode !== "speed_mod");
@@ -1105,7 +1176,16 @@
       b.classList.toggle("active", b.dataset.liveStem === state.stemType)
     );
 
-    if (mode === "reverse") {
+    if (mode === "speedrun") {
+      const cfg = getSpeedrunConfig();
+      const rate = getSpeedrunPlaybackRate();
+      const isMax = rate >= cfg.maxRate;
+      const cls = isMax ? "speedrun-max" : "speedrun-hot";
+      updateModeStatusBadge(
+        `${isMax ? "🔥 MAX" : "⚡"} ${cfg.label} • ${rate.toFixed(2)}x HIZ`,
+        cls
+      );
+    } else if (mode === "reverse") {
       updateModeStatusBadge("⏪ Tersten çalınıyor — 5 saniyelik nakarat/orta kesit", "info");
     } else if (mode === "random_snippet") {
       updateModeStatusBadge("🎲 Şarkının %20–%80 arasından rastgele 5 saniye", "info");
@@ -1199,8 +1279,12 @@
     dom.audioLoaderText.textContent = "";
 
     audio.pause();
-    audio.src = resolvePlayableUrl(chosenUrl);
+    const prefetched = !usingRealStem ? prefetchBlobUrls.get(chosenUrl) : null;
+    audio.src = prefetched || resolvePlayableUrl(chosenUrl);
     audio.volume = state.sfxEnabled ? state.volume : 0;
+
+    // Prefetch upcoming tracks in background so transitions feel instant
+    prefetchUpcomingTracks(state.mode === "speedrun" ? 3 : 1);
 
     const handleLoaded = () => {
       if (seq !== state.audioLoadSeq || state.currentTrack !== track || state.phase !== "playing") return;
@@ -1539,6 +1623,7 @@
     renderCount(count);
     playSfx("tick");
 
+    const stepMs = state.mode === "speedrun" ? 380 : 620;
     state.countdownTimer = setInterval(() => {
       count--;
       if (count > 0) {
@@ -1550,7 +1635,7 @@
         playSfx("go");
         beginRound();
       }
-    }, 620);
+    }, stepMs);
   }
 
   function configureGameStageForMode() {
@@ -1748,7 +1833,8 @@
     if (state.mode === "speedrun") {
       state.endTime += SPEEDRUN_BONUS_SEC * 1000;
       state.timerTotalSec = Math.max(state.timerTotalSec, (state.endTime - performance.now()) / 1000);
-      showToast(`+${SPEEDRUN_BONUS_SEC} sn`, "bonus");
+      const nextRate = getSpeedrunPlaybackRate();
+      showToast(`+${SPEEDRUN_BONUS_SEC} sn • ${nextRate.toFixed(2)}x ⚡`, "bonus");
       playSfx("bonus");
     }
 
@@ -2141,6 +2227,17 @@
     btn.addEventListener("click", () => {
       state.stemType = btn.dataset.stemType;
       dom.stemPreButtons.forEach((b) => {
+        const active = b === btn;
+        b.classList.toggle("active", active);
+        b.setAttribute("aria-checked", String(active));
+      });
+    });
+  });
+
+  dom.speedrunPreButtons.forEach((btn) => {
+    btn.addEventListener("click", () => {
+      state.speedrunLevel = btn.dataset.speedrunLevel;
+      dom.speedrunPreButtons.forEach((b) => {
         const active = b === btn;
         b.classList.toggle("active", active);
         b.setAttribute("aria-checked", String(active));

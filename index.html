@@ -13,7 +13,7 @@
     href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Space+Grotesk:wght@500;600;700&display=swap"
     rel="stylesheet"
   />
-  <link rel="stylesheet" href="styles.css?v=20261227c" />
+  <link rel="stylesheet" href="styles.css?v=20261227d" />
 </head>
 <body>
   <!-- Subtle ambient neon background -->
@@ -279,6 +279,22 @@
               <button type="button" class="sub-option" data-stem-type="acapella" role="radio" aria-checked="false">
                 A Capella
               </button>
+            </div>
+
+            <!-- Speedrun intensity pre-selector -->
+            <div id="opt-speedrun" class="rounds-wrap hidden">
+              <span class="rounds-label">SPEEDRUN ZORLUĞU</span>
+              <div class="duration-group speedrun-group" role="radiogroup" aria-label="Speedrun hız zorluğu">
+                <button type="button" class="sub-option" data-speedrun-level="fast" role="radio" aria-checked="false">
+                  ⚡ Hızlı (1.15x+)
+                </button>
+                <button type="button" class="sub-option active" data-speedrun-level="turbo" role="radio" aria-checked="true">
+                  🚀 Turbo (1.35x+)
+                </button>
+                <button type="button" class="sub-option" data-speedrun-level="extreme" role="radio" aria-checked="false">
+                  🔥 Ekstrem (1.6x+)
+                </button>
+              </div>
             </div>
 
             <!-- Mode summary note for other modes -->
@@ -567,6 +583,6 @@
     </section>
   </main>
 
-  <script src="app.js?v=20261227c"></script>
+  <script src="app.js?v=20261227d"></script>
 </body>
 </html>
