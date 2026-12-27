@@ -1,9 +1,124 @@
 /* =====================================================
-   PerverGuess — Time-Attack Music Guessing Game Engine
+   PerverGuess — Multi-Mode Music Guessing Game Engine
+   Modes:
+   - classic (default Time Attack 30s / 60s)
+   - Category 1 (Süre ve Kesit): heardle, reverse, random_snippet, speedrun
+   - Category 2 (Ses Manipülasyonu): speed_mod, lofi, stem
+   - Category 3 (Bilgi ve Söz): lyrics, emoji
    ===================================================== */
 
 (() => {
   "use strict";
+
+  // ==================== MODE REGISTRY ====================
+  const HEARDLE_STEPS = [1, 2, 4, 7, 11, 15];
+  const HEARDLE_MAX_SEC = 15;
+  const SNIPPET_LEN_SEC = 5;
+  const SPEEDRUN_START_SEC = 60;
+  const SPEEDRUN_BONUS_SEC = 5;
+
+  const MODES = {
+    classic: {
+      id: "classic",
+      name: "Klasik",
+      label: "Klasik (Time Attack)",
+      category: "default",
+      usesAudio: true,
+      timed: true,
+      allowRewind: true,
+      note: "",
+    },
+    heardle: {
+      id: "heardle",
+      name: "Kademeli Süre",
+      label: "Kademeli Süre (Heardle)",
+      category: "time",
+      usesAudio: true,
+      timed: false,
+      allowRewind: false,
+      note: "Her yanlışta veya Pas Geç'te süre uzar: 1s → 2s → 4s → 7s → 11s → 15s",
+    },
+    reverse: {
+      id: "reverse",
+      name: "Tersine Sarılmış",
+      label: "Tersine Sarılmış (Reverse)",
+      category: "time",
+      usesAudio: true,
+      timed: false,
+      allowRewind: false,
+      note: "Şarkının nakarat/orta kısmından 5 saniyelik kesit tersten çalınır.",
+    },
+    random_snippet: {
+      id: "random_snippet",
+      name: "Rastgele Kesit",
+      label: "Rastgele Kesit (5 sn)",
+      category: "time",
+      usesAudio: true,
+      timed: false,
+      allowRewind: false,
+      note: "Şarkının %20 ile %80'i arasından rastgele sadece 5 saniye çalınır.",
+    },
+    speedrun: {
+      id: "speedrun",
+      name: "Speedrun",
+      label: "Speedrun (60sn)",
+      category: "time",
+      usesAudio: true,
+      timed: true,
+      allowRewind: true,
+      note: "60 saniye ile başla! Her doğru tahminde süreye +5 saniye eklenir.",
+    },
+    speed_mod: {
+      id: "speed_mod",
+      name: "Slowed / Sped Up",
+      label: "Slowed / Sped Up",
+      category: "audio",
+      usesAudio: true,
+      timed: false,
+      allowRewind: true,
+      note: "",
+    },
+    lofi: {
+      id: "lofi",
+      name: "Bozuk Ses",
+      label: "Bozuk Ses (Lo-fi / 8-Bit)",
+      category: "audio",
+      usesAudio: true,
+      timed: false,
+      allowRewind: true,
+      note: "",
+    },
+    stem: {
+      id: "stem",
+      name: "Enstrümantal / A Capella",
+      label: "Enstrümantal / A Capella",
+      category: "audio",
+      usesAudio: true,
+      timed: false,
+      allowRewind: true,
+      note: "",
+    },
+    lyrics: {
+      id: "lyrics",
+      name: "Sözden Bul",
+      label: "Sözden Bul (Lyrics)",
+      category: "clue",
+      usesAudio: false,
+      timed: false,
+      allowRewind: false,
+      note: "Ses yok! 1–2 satırlık şarkı sözünden bul. Yanlışta veya İpucu'nda harfler açılır.",
+    },
+    emoji: {
+      id: "emoji",
+      name: "Emoji ile Tahmin",
+      label: "Emoji ile Tahmin",
+      category: "clue",
+      usesAudio: false,
+      timed: false,
+      allowRewind: false,
+      note: "Ses yok! Emojilerden şarkıyı tahmin et. Yanlışta veya İpucu'nda harf/sanatçı açılır.",
+    },
+  };
 
   // ==================== DOM REFERENCES ====================
   const $ = (id) => document.getElementById(id);
@@ -25,8 +140,7 @@
     toastLayer: $("toastLayer"),
     screenFlash: $("screenFlash"),
 
-    // Home
-    playlistForm: $("playlistForm"),
+    // Home / Mode selector
     urlField: $("urlField"),
     playlistInput: $("playlistInput"),
     clearUrlBtn: $("clearUrlBtn"),
@@ -35,41 +149,100 @@
     statusText: $("statusText"),
     loadProgressWrap: $("loadProgressWrap"),
     loadProgressFill: $("loadProgressFill"),
-    demoRow: $("demoRow"),
     demoBtn: $("demoBtn"),
+    curatedBtn: $("curatedBtn"),
+    modeButtons: Array.from(document.querySelectorAll("[data-mode]")),
     durationButtons: Array.from(document.querySelectorAll(".duration-option")),
+    speedPreButtons: Array.from(document.querySelectorAll("[data-speed-rate]")),
+    lofiPreButtons: Array.from(document.querySelectorAll("[data-lofi-type]")),
+    stemPreButtons: Array.from(document.querySelectorAll("[data-stem-type]")),
+    optClassic: $("opt-classic"),
+    optSpeedMod: $("opt-speed_mod"),
+    optLofi: $("opt-lofi"),
+    optStem: $("opt-stem"),
+    optNote: $("opt-note"),
     startBtn: $("startBtn"),
+    startBtnLabel: $("startBtnLabel"),
 
     // Countdown
+    countdownModeTag: $("countdownModeTag"),
     countdownNumber: $("countdownNumber"),
 
-    // Game
+    // Game HUD
+    hudLeftLabel: $("hudLeftLabel"),
     hudTimer: $("hudTimer"),
-    hudScore: $("hudScore"),
+    activeModePill: $("activeModePill"),
     streakPill: $("streakPill"),
     streakCount: $("streakCount"),
     remainingLabel: $("remainingLabel"),
+    hudScore: $("hudScore"),
+    hudCorrectSub: $("hudCorrectSub"),
+
+    // Live mode bar
+    gameModeBar: $("gameModeBar"),
+    liveSpeedToggle: $("liveSpeedToggle"),
+    liveLofiToggle: $("liveLofiToggle"),
+    liveStemToggle: $("liveStemToggle"),
+    liveSpeedButtons: Array.from(document.querySelectorAll("[data-live-speed]")),
+    liveLofiButtons: Array.from(document.querySelectorAll("[data-live-lofi]")),
+    liveStemButtons: Array.from(document.querySelectorAll("[data-live-stem]")),
+    modeStatusBadge: $("modeStatusBadge"),
+
+    // Stage
     lastReveal: $("lastReveal"),
+    lastRevealBadge: $("lastRevealBadge"),
     lastRevealText: $("lastRevealText"),
+    visualizerShell: $("visualizerShell"),
     visualizerCanvas: $("visualizerCanvas"),
     audioPlayStateBtn: $("audioPlayStateBtn"),
     audioLoader: $("audioLoader"),
+    audioLoaderText: $("audioLoaderText"),
+
+    // Heardle bar
+    heardleBarWrap: $("heardleBarWrap"),
+    heardleUnlocked: $("heardleUnlocked"),
+    heardlePlayhead: $("heardlePlayhead"),
+    heardleStepLabel: $("heardleStepLabel"),
+
+    // Snippet bar
+    snippetBarWrap: $("snippetBarWrap"),
+    snippetBarFill: $("snippetBarFill"),
+    snippetWindowLabel: $("snippetWindowLabel"),
+    snippetTimeLabel: $("snippetTimeLabel"),
+
+    // Non-audio clue stage
+    clueStage: $("clueStage"),
+    lyricsCard: $("lyricsCard"),
+    lyricsClueText: $("lyricsClueText"),
+    lyricsLoader: $("lyricsLoader"),
+    emojiCard: $("emojiCard"),
+    emojiClueText: $("emojiClueText"),
+    hintRevealBox: $("hintRevealBox"),
+
+    // Guess & actions
     guessBox: $("guessBox"),
     guessInput: $("guessInput"),
     submitGuessBtn: $("submitGuessBtn"),
     autocompleteList: $("autocompleteList"),
     replayBtn: $("replayBtn"),
+    replayBtnLabel: $("replayBtnLabel"),
     rewindBtn: $("rewindBtn"),
+    hintBtn: $("hintBtn"),
     skipBtn: $("skipBtn"),
+    skipBtnLabel: $("skipBtnLabel"),
+    changeModeBtn: $("changeModeBtn"),
     quitBtn: $("quitBtn"),
 
     // Results
     resultsTag: $("resultsTag"),
+    resultsModeBadge: $("resultsModeBadge"),
     resultsScore: $("resultsScore"),
+    resultsScoreLabel: $("resultsScoreLabel"),
     resultsPlaylistName: $("resultsPlaylistName"),
+    statCorrectCount: $("statCorrectCount"),
     statAccuracy: $("statAccuracy"),
+    statBestCombo: $("statBestCombo"),
     statBestStreak: $("statBestStreak"),
-    statAvgTime: $("statAvgTime"),
     replayRoundBtn: $("replayRoundBtn"),
     newPlaylistBtn: $("newPlaylistBtn"),
     summaryCount: $("summaryCount"),
@@ -80,28 +253,54 @@
   const state = {
     playlistName: "",
     playlistId: "",
-    tracks: [],            // Playable tracks with previewUrl
-    duration: 60,          // 30 or 60
+    tracks: [],
+    duration: 60, // for classic mode (30 or 60)
     sfxEnabled: true,
     volume: 0.8,
 
+    // Mode configuration
+    mode: "classic",
+    speedRate: 0.6,        // 0.6 (slowed) or 1.5 (sped up)
+    lofiType: "underwater", // underwater (400Hz) or bit8
+    stemType: "instrumental", // instrumental or acapella
+
     // Round state
     phase: "home",         // home | countdown | playing | results
-    pool: [],              // Shuffled unasked tracks
+    pool: [],
+    totalInRound: 0,
+    askedCount: 0,
     currentTrack: null,
     currentClipStart: 0,
+    currentSnippetLen: 0,
     currentTrackAskedAt: 0,
-    score: 0,
+    currentWrongCount: 0,
+    currentHintLevel: 0,
+    heardleStepIndex: 0,
+
+    // Unified Scoring & Combo
+    points: 0,
+    correctCount: 0,
     streak: 0,
     bestStreak: 0,
+    bestCombo: 1,
     attempts: 0,
     solveTimes: [],
-    history: [],           // { track, status: 'correct' | 'skipped' | 'timeout', elapsed }
+    history: [],           // { track, status, elapsed, pointsEarned }
+
+    // Timers & handles
     endTime: 0,
+    timerTotalSec: 60,
     timerRaf: null,
+    progressRaf: null,
     countdownTimer: null,
+    snippetStopTimer: null,
     lastRevealTimeout: null,
     loadingTracksAbort: null,
+    lyricsAbort: null,
+    reverseAbort: null,
+    audioLoadSeq: 0,       // prevents stale async callbacks
+
+    // UI helpers
     acMatches: [],
     acSelectedIndex: -1,
     activeSummaryTrackId: null,
@@ -109,7 +308,7 @@
     lastLoadedUrl: "",
   };
 
-  // ==================== AUDIO ELEMENTS & ANALYSER ====================
+  // ==================== AUDIO ELEMENTS & WEB AUDIO FX BUS ====================
   const audio = new Audio();
   audio.crossOrigin = "anonymous";
   audio.preload = "auto";
@@ -123,16 +322,28 @@
   let analyser = null;
   let dataArray = null;
   let mediaSourceNode = null;
+  let modeInputGain = null;
+  let masterGain = null;
+  let activeFxNodes = [];
+  let activeBufferSource = null;
+  let reverseBuffer = null;
+  let reverseStartCtxTime = 0;
+  let reverseSliceStart = 0;
+  let reverseSliceLen = SNIPPET_LEN_SEC;
+  let isReversePlaying = false;
   let vizRaf = null;
   let vizFallbackPhase = 0;
 
-  // Build relative API URL so both "/" and "/musicguesser/" work cleanly
   function apiUrl(path) {
     return `api/${path.replace(/^\/+/, "")}`;
   }
 
-  function proxyAudioUrl(rawUrl) {
-    return apiUrl(`audio?url=${encodeURIComponent(rawUrl)}`);
+  function resolvePlayableUrl(rawUrl) {
+    if (!rawUrl) return "";
+    if (/^https?:\/\//i.test(rawUrl)) {
+      return apiUrl(`audio?url=${encodeURIComponent(rawUrl)}`);
+    }
+    return rawUrl;
   }
 
   function ensureAudioContext() {
@@ -144,94 +355,293 @@
     if (audioCtx.state === "suspended") {
       audioCtx.resume().catch(() => {});
     }
+    if (!masterGain && audioCtx) {
+      analyser = audioCtx.createAnalyser();
+      analyser.fftSize = 128;
+      analyser.smoothingTimeConstant = 0.82;
+      dataArray = new Uint8Array(analyser.frequencyBinCount);
+
+      modeInputGain = audioCtx.createGain();
+      masterGain = audioCtx.createGain();
+      masterGain.gain.value = state.sfxEnabled ? state.volume : 0;
+
+      modeInputGain.connect(analyser);
+      analyser.connect(masterGain);
+      masterGain.connect(audioCtx.destination);
+    }
     if (!mediaSourceNode && audioCtx) {
       try {
-        analyser = audioCtx.createAnalyser();
-        analyser.fftSize = 128;
-        analyser.smoothingTimeConstant = 0.82;
-        dataArray = new Uint8Array(analyser.frequencyBinCount);
         mediaSourceNode = audioCtx.createMediaElementSource(audio);
-        mediaSourceNode.connect(analyser);
-        analyser.connect(audioCtx.destination);
+        mediaSourceNode.connect(modeInputGain);
       } catch {
-        analyser = null;
+        // Fallback if already attached
       }
     }
     return audioCtx;
   }
 
-  // Synthesized SFX (no external audio assets needed)
+  function updateMasterVolume() {
+    const effVol = state.sfxEnabled ? state.volume : 0;
+    audio.volume = effVol;
+    summaryAudio.volume = effVol;
+    if (masterGain && audioCtx) {
+      masterGain.gain.setValueAtTime(effVol, audioCtx.currentTime);
+    }
+  }
+
+  function clearFxGraph() {
+    if (modeInputGain) {
+      try {
+        modeInputGain.disconnect();
+      } catch {
+        // ignore
+      }
+    }
+    for (const node of activeFxNodes) {
+      try {
+        node.disconnect();
+      } catch {
+        // ignore
+      }
+    }
+    activeFxNodes = [];
+    if (modeInputGain && analyser) {
+      modeInputGain.connect(analyser);
+    }
+  }
+
+  function makeBitcrushCurve(steps = 12) {
+    const n = 2048;
+    const curve = new Float32Array(n);
+    for (let i = 0; i < n; i++) {
+      const x = (i * 2) / n - 1;
+      curve[i] = Math.round(x * steps) / steps;
+    }
+    return curve;
+  }
+
+  function configureAudioGraphForMode(usingRealStem = false) {
+    const ctx = ensureAudioContext();
+    if (!ctx || !modeInputGain || !analyser) return;
+
+    clearFxGraph();
+
+    // Reset HTML5 playback pitch/speed defaults
+    const setPitchPreserve = (val) => {
+      if ("preservesPitch" in audio) audio.preservesPitch = val;
+      if ("mozPreservesPitch" in audio) audio.mozPreservesPitch = val;
+      if ("webkitPreservesPitch" in audio) audio.webkitPreservesPitch = val;
+    };
+
+    if (state.mode === "speed_mod") {
+      setPitchPreserve(false);
+      audio.playbackRate = state.speedRate;
+    } else {
+      setPitchPreserve(true);
+      audio.playbackRate = 1.0;
+    }
+
+    if (state.mode === "lofi") {
+      try {
+        modeInputGain.disconnect();
+      } catch {
+        // ignore
+      }
+      if (state.lofiType === "underwater") {
+        const lowpass = ctx.createBiquadFilter();
+        lowpass.type = "lowpass";
+        lowpass.frequency.setValueAtTime(400, ctx.currentTime);
+        lowpass.Q.setValueAtTime(2.6, ctx.currentTime);
+        modeInputGain.connect(lowpass);
+        lowpass.connect(analyser);
+        activeFxNodes.push(lowpass);
+      } else {
+        // 8-Bit / Lo-fi crunch
+        const highpass = ctx.createBiquadFilter();
+        highpass.type = "highpass";
+        highpass.frequency.setValueAtTime(190, ctx.currentTime);
+
+        const shaper = ctx.createWaveShaper();
+        shaper.curve = makeBitcrushCurve(8);
+        shaper.oversample = "none";
+
+        const lowpass = ctx.createBiquadFilter();
+        lowpass.type = "lowpass";
+        lowpass.frequency.setValueAtTime(1850, ctx.currentTime);
+        lowpass.Q.setValueAtTime(1.4, ctx.currentTime);
+
+        modeInputGain.connect(highpass);
+        highpass.connect(shaper);
+        shaper.connect(lowpass);
+        lowpass.connect(analyser);
+        activeFxNodes.push(highpass, shaper, lowpass);
+      }
+      return;
+    }
+
+    if (state.mode === "stem" && !usingRealStem) {
+      // Mid/Side phase cancellation simulation for non-separated tracks
+      try {
+        modeInputGain.disconnect();
+      } catch {
+        // ignore
+      }
+      const splitter = ctx.createChannelSplitter(2);
+      modeInputGain.connect(splitter);
+
+      if (state.stemType === "instrumental") {
+        // L - R cancels center-panned vocals; mix gentle low-end mono back for drums/bass
+        const leftGain = ctx.createGain();
+        leftGain.gain.value = 1.05;
+        const rightInvert = ctx.createGain();
+        rightInvert.gain.value = -1.05;
+        const diffBus = ctx.createGain();
+        diffBus.gain.value = 1.25;
+
+        const bassSum = ctx.createGain();
+        bassSum.gain.value = 0.5;
+        const bassFilter = ctx.createBiquadFilter();
+        bassFilter.type = "lowpass";
+        bassFilter.frequency.setValueAtTime(170, ctx.currentTime);
+        const bassOut = ctx.createGain();
+        bassOut.gain.value = 0.85;
+
+        splitter.connect(leftGain, 0);
+        splitter.connect(rightInvert, 1);
+        leftGain.connect(diffBus);
+        rightInvert.connect(diffBus);
+        diffBus.connect(analyser);
+
+        splitter.connect(bassSum, 0);
+        splitter.connect(bassSum, 1);
+        bassSum.connect(bassFilter);
+        bassFilter.connect(bassOut);
+        bassOut.connect(analyser);
+
+        activeFxNodes.push(splitter, leftGain, rightInvert, diffBus, bassSum, bassFilter, bassOut);
+      } else {
+        // A Capella simulation: sum mid channel (L+R)*0.5 and isolate vocal frequency band
+        const midSum = ctx.createGain();
+        midSum.gain.value = 0.7;
+        const hp = ctx.createBiquadFilter();
+        hp.type = "highpass";
+        hp.frequency.setValueAtTime(240, ctx.currentTime);
+        const lp = ctx.createBiquadFilter();
+        lp.type = "lowpass";
+        lp.frequency.setValueAtTime(3600, ctx.currentTime);
+        const boost = ctx.createBiquadFilter();
+        boost.type = "peaking";
+        boost.frequency.setValueAtTime(1500, ctx.currentTime);
+        boost.gain.setValueAtTime(6, ctx.currentTime);
+        boost.Q.setValueAtTime(0.9, ctx.currentTime);
+
+        splitter.connect(midSum, 0);
+        splitter.connect(midSum, 1);
+        midSum.connect(hp);
+        hp.connect(lp);
+        lp.connect(boost);
+        boost.connect(analyser);
+
+        activeFxNodes.push(splitter, midSum, hp, lp, boost);
+      }
+    }
+  }
+
+  // Stop active reverse BufferSourceNode
+  function stopReverseSource() {
+    isReversePlaying = false;
+    if (activeBufferSource) {
+      try {
+        activeBufferSource.onended = null;
+        activeBufferSource.stop();
+        activeBufferSource.disconnect();
+      } catch {
+        // ignore already stopped
+      }
+      activeBufferSource = null;
+    }
+  }
+
+  // Strict global cleanup called on every mode change, round end, quit, or navigation
+  function cleanupAudioAndTimers() {
+    state.audioLoadSeq++;
+
+    if (state.timerRaf) {
+      cancelAnimationFrame(state.timerRaf);
+      state.timerRaf = null;
+    }
+    if (state.progressRaf) {
+      cancelAnimationFrame(state.progressRaf);
+      state.progressRaf = null;
+    }
+    if (state.countdownTimer) {
+      clearInterval(state.countdownTimer);
+      state.countdownTimer = null;
+    }
+    if (state.snippetStopTimer) {
+      clearTimeout(state.snippetStopTimer);
+      state.snippetStopTimer = null;
+    }
+    if (state.lyricsAbort) {
+      state.lyricsAbort.abort();
+      state.lyricsAbort = null;
+    }
+    if (state.reverseAbort) {
+      state.reverseAbort.abort();
+      state.reverseAbort = null;
+    }
+
+    stopReverseSource();
+    reverseBuffer = null;
+
+    audio.pause();
+    audio.playbackRate = 1.0;
+    if ("preservesPitch" in audio) audio.preservesPitch = true;
+    clearFxGraph();
+    stopVisualizer();
+    stopSummaryAudio();
+    dom.audioLoader.classList.add("hidden");
+    dom.audioLoaderText.textContent = "";
+    dom.lyricsLoader.classList.add("hidden");
+  }
+
+  // Synthesized SFX
   function playSfx(type) {
     if (!state.sfxEnabled) return;
     const ctx = ensureAudioContext();
     if (!ctx) return;
 
     const now = ctx.currentTime;
+    const makeTone = (freq, startOffset, dur, wave, vol, endFreq = null) => {
+      const osc = ctx.createOscillator();
+      const gain = ctx.createGain();
+      osc.type = wave;
+      osc.frequency.setValueAtTime(freq, now + startOffset);
+      if (endFreq) osc.frequency.exponentialRampToValueAtTime(endFreq, now + startOffset + dur);
+      gain.gain.setValueAtTime(0.0001, now + startOffset);
+      gain.gain.exponentialRampToValueAtTime(vol, now + startOffset + 0.015);
+      gain.gain.exponentialRampToValueAtTime(0.0001, now + startOffset + dur);
+      osc.connect(gain);
+      gain.connect(ctx.destination);
+      osc.start(now + startOffset);
+      osc.stop(now + startOffset + dur + 0.02);
+    };
+
     if (type === "correct") {
-      const freqs = [523.25, 659.25, 783.99];
-      freqs.forEach((f, idx) => {
-        const osc = ctx.createOscillator();
-        const gain = ctx.createGain();
-        osc.type = "triangle";
-        osc.frequency.setValueAtTime(f, now + idx * 0.055);
-        gain.gain.setValueAtTime(0.0001, now + idx * 0.055);
-        gain.gain.exponentialRampToValueAtTime(0.16, now + idx * 0.055 + 0.015);
-        gain.gain.exponentialRampToValueAtTime(0.0001, now + idx * 0.055 + 0.24);
-        osc.connect(gain);
-        gain.connect(ctx.destination);
-        osc.start(now + idx * 0.055);
-        osc.stop(now + idx * 0.055 + 0.26);
-      });
+      makeTone(523.25, 0, 0.24, "triangle", 0.14);
+      makeTone(659.25, 0.055, 0.24, "triangle", 0.14);
+      makeTone(783.99, 0.11, 0.26, "triangle", 0.14);
     } else if (type === "wrong") {
-      const osc = ctx.createOscillator();
-      const gain = ctx.createGain();
-      osc.type = "sawtooth";
-      osc.frequency.setValueAtTime(165, now);
-      osc.frequency.exponentialRampToValueAtTime(115, now + 0.18);
-      gain.gain.setValueAtTime(0.0001, now);
-      gain.gain.exponentialRampToValueAtTime(0.12, now + 0.02);
-      gain.gain.exponentialRampToValueAtTime(0.0001, now + 0.22);
-      osc.connect(gain);
-      gain.connect(ctx.destination);
-      osc.start(now);
-      osc.stop(now + 0.24);
+      makeTone(165, 0, 0.2, "sawtooth", 0.1, 110);
     } else if (type === "skip") {
-      const osc = ctx.createOscillator();
-      const gain = ctx.createGain();
-      osc.type = "sine";
-      osc.frequency.setValueAtTime(420, now);
-      osc.frequency.exponentialRampToValueAtTime(240, now + 0.12);
-      gain.gain.setValueAtTime(0.0001, now);
-      gain.gain.exponentialRampToValueAtTime(0.07, now + 0.01);
-      gain.gain.exponentialRampToValueAtTime(0.0001, now + 0.14);
-      osc.connect(gain);
-      gain.connect(ctx.destination);
-      osc.start(now);
-      osc.stop(now + 0.15);
+      makeTone(420, 0, 0.13, "sine", 0.06, 240);
     } else if (type === "tick") {
-      const osc = ctx.createOscillator();
-      const gain = ctx.createGain();
-      osc.type = "sine";
-      osc.frequency.setValueAtTime(660, now);
-      gain.gain.setValueAtTime(0.0001, now);
-      gain.gain.exponentialRampToValueAtTime(0.08, now + 0.01);
-      gain.gain.exponentialRampToValueAtTime(0.0001, now + 0.1);
-      osc.connect(gain);
-      gain.connect(ctx.destination);
-      osc.start(now);
-      osc.stop(now + 0.11);
+      makeTone(660, 0, 0.09, "sine", 0.07);
     } else if (type === "go") {
-      const osc = ctx.createOscillator();
-      const gain = ctx.createGain();
-      osc.type = "triangle";
-      osc.frequency.setValueAtTime(880, now);
-      gain.gain.setValueAtTime(0.0001, now);
-      gain.gain.exponentialRampToValueAtTime(0.14, now + 0.015);
-      gain.gain.exponentialRampToValueAtTime(0.0001, now + 0.28);
-      osc.connect(gain);
-      gain.connect(ctx.destination);
-      osc.start(now);
-      osc.stop(now + 0.3);
+      makeTone(880, 0, 0.26, "triangle", 0.13);
+    } else if (type === "bonus") {
+      makeTone(784, 0, 0.12, "sine", 0.08);
+      makeTone(1046.5, 0.07, 0.18, "sine", 0.09);
     }
   }
 
@@ -259,7 +669,6 @@
       .trim();
   }
 
-  // Strip common suffix annotations like (feat. X), [Remix], - Remastered 2009
   function stripAnnotations(title) {
     return String(title || "")
       .replace(/\s*\([^)]*(feat|ft\.?|remix|remaster|live|acoustic|edit|version|radio|prod\.?)[^)]*\)/gi, "")
@@ -272,6 +681,7 @@
     const cleanTitle = stripAnnotations(raw.title) || raw.title;
     return {
       ...raw,
+      cleanTitle,
       normTitle: normalizeText(raw.title),
       normCleanTitle: normalizeText(cleanTitle),
       normArtist: normalizeText(raw.artist),
@@ -279,7 +689,6 @@
     };
   }
 
-  // Fuzzy subsequence / token score for autocomplete
   function scoreMatch(track, rawQuery) {
     const q = normalizeText(rawQuery);
     if (!q) return 0;
@@ -292,13 +701,10 @@
 
     const tokens = q.split(" ").filter(Boolean);
     if (tokens.length > 1) {
-      const allInCombined = tokens.every((t) => track.normCombined.includes(t));
-      if (allInCombined) return 540;
-      const allInTitle = tokens.every((t) => track.normTitle.includes(t));
-      if (allInTitle) return 700;
+      if (tokens.every((t) => track.normTitle.includes(t))) return 700;
+      if (tokens.every((t) => track.normCombined.includes(t))) return 540;
     }
 
-    // Light subsequence match for minor typos
     let qi = 0;
     const hay = track.normCleanTitle || track.normTitle;
     for (let i = 0; i < hay.length && qi < q.length; i++) {
@@ -334,31 +740,56 @@
   function isGuessCorrect(track, rawInput) {
     const q = normalizeText(rawInput);
     if (!q) return false;
-
     if (q === track.normTitle || q === track.normCleanTitle) return true;
     if (q === normalizeText(`${track.title} - ${track.artist}`)) return true;
     if (q === normalizeText(`${track.title} ${track.artist}`)) return true;
     if (q === normalizeText(`${track.artist} - ${track.title}`)) return true;
-
-    // Small typo forgiveness on longer titles
     const target = track.normCleanTitle;
     if (target.length >= 6 && Math.abs(target.length - q.length) <= 1) {
       if (levenshtein(target, q) <= 1) return true;
     }
-
     return false;
+  }
+
+  // ==================== UNIFIED SCORING & COMBO ====================
+  function comboMultiplierForStreak(streak) {
+    if (streak >= 9) return 3;
+    if (streak >= 6) return 2.5;
+    if (streak >= 4) return 2;
+    if (streak >= 2) return 1.5;
+    return 1;
+  }
+
+  function calculatePoints(elapsedSec, hintLevel, heardleStepIdx, streakAfter) {
+    const base = 100;
+    const mode = state.mode;
+    let bonus = 0;
+
+    if (mode === "heardle") {
+      const table = [150, 120, 90, 60, 30, 0];
+      bonus = table[Math.min(heardleStepIdx, table.length - 1)] || 0;
+    } else if (mode === "lyrics" || mode === "emoji") {
+      bonus = hintLevel === 0 ? 50 : hintLevel === 1 ? 25 : 0;
+    } else {
+      bonus = Math.max(0, Math.round(50 * Math.max(0, 1 - elapsedSec / 15)));
+    }
+
+    const mult = comboMultiplierForStreak(streakAfter);
+    return Math.round((base + bonus) * mult);
   }
 
   // ==================== UI HELPERS ====================
   function showView(name) {
+    if (name !== "game" && name !== "countdown") {
+      cleanupAudioAndTimers();
+    }
     state.phase = name === "game" ? "playing" : name;
     Object.entries(views).forEach(([key, el]) => {
       el.classList.toggle("view-active", key === name);
     });
-    dom.topProgress.classList.toggle("visible", name === "game");
-    if (name !== "results") {
-      stopSummaryAudio();
-    }
+    const modeCfg = MODES[state.mode];
+    dom.topProgress.classList.toggle("visible", name === "game" && modeCfg.timed);
+    if (name !== "results") stopSummaryAudio();
   }
 
   function setStatus(type, text, showProgress = false, progressPct = 0) {
@@ -371,13 +802,19 @@
 
   function triggerFlash(kind) {
     dom.screenFlash.className = "screen-flash";
-    void dom.screenFlash.offsetWidth; // reflow
+    void dom.screenFlash.offsetWidth;
     dom.screenFlash.classList.add(kind === "correct" ? "flash-correct" : "flash-wrong");
   }
 
   function showToast(text, kind = "streak") {
     const el = document.createElement("div");
-    el.className = `toast ${kind === "streak" ? "toast-streak" : "toast-info"}`;
+    const cls =
+      kind === "streak"
+        ? "toast-streak"
+        : kind === "bonus"
+        ? "toast-bonus"
+        : "toast-info";
+    el.className = `toast ${cls}`;
     el.textContent = text;
     dom.toastLayer.appendChild(el);
     setTimeout(() => el.remove(), 1450);
@@ -409,56 +846,105 @@
     );
   }
 
-  // ==================== PLAYLIST LOADING ====================
-  async function loadSpotifyPlaylist(rawUrl) {
-    const url = rawUrl.trim();
-    if (!url) {
-      setStatus("error", "Lütfen geçerli bir Spotify playlist linki gir.");
+  function updateStartButtonState() {
+    const modeCfg = MODES[state.mode];
+    const hasTracks = state.tracks.length > 0;
+    const playableForMode = modeCfg.usesAudio
+      ? state.tracks.some((t) => Boolean(t.previewUrl))
+      : hasTracks;
+
+    // Allow starting Lyrics/Emoji even before picking a playlist by auto-loading curated list
+    if (!hasTracks && !modeCfg.usesAudio) {
+      dom.startBtn.disabled = false;
+      dom.startBtn.classList.add("pulse-ready");
+      dom.startBtnLabel.textContent = "Seçkiyle Başlat";
       return;
     }
 
-    if (state.loadingTracksAbort) {
-      state.loadingTracksAbort.abort();
+    dom.startBtn.disabled = !playableForMode;
+    dom.startBtn.classList.toggle("pulse-ready", playableForMode);
+    dom.startBtnLabel.textContent = `${modeCfg.name} Başlat`;
+  }
+
+  // ==================== MODE SELECTION & HASH ROUTING ====================
+  function selectMode(modeId, pushHash = true) {
+    if (!MODES[modeId]) modeId = "classic";
+    cleanupAudioAndTimers();
+    state.mode = modeId;
+
+    dom.modeButtons.forEach((btn) => {
+      const active = btn.dataset.mode === modeId;
+      btn.classList.toggle("active", active);
+      btn.setAttribute("aria-pressed", String(active));
+    });
+
+    // Show contextual sub-options
+    dom.optClassic.classList.toggle("hidden", modeId !== "classic");
+    dom.optSpeedMod.classList.toggle("hidden", modeId !== "speed_mod");
+    dom.optLofi.classList.toggle("hidden", modeId !== "lofi");
+    dom.optStem.classList.toggle("hidden", modeId !== "stem");
+
+    const note = MODES[modeId].note;
+    dom.optNote.classList.toggle("hidden", !note);
+    dom.optNote.textContent = note;
+
+    if (pushHash && window.location.hash !== `#${modeId}`) {
+      window.history.replaceState(null, "", `#${modeId}`);
     }
+
+    updateStartButtonState();
+  }
+
+  window.addEventListener("hashchange", () => {
+    const hashMode = window.location.hash.replace(/^#/, "");
+    if (MODES[hashMode] && hashMode !== state.mode) {
+      if (state.phase === "playing" || state.phase === "countdown") {
+        showView("home");
+      }
+      selectMode(hashMode, false);
+    }
+  });
+
+  // ==================== PLAYLIST LOADING ====================
+  async function loadPlaylistFromEndpoint(endpoint, labelPrefix, inputReset = false) {
+    if (state.loadingTracksAbort) state.loadingTracksAbort.abort();
     const controller = new AbortController();
     state.loadingTracksAbort = controller;
 
     state.tracks = [];
-    state.lastLoadedUrl = url;
     dom.startBtn.disabled = true;
     dom.startBtn.classList.remove("pulse-ready");
     dom.loadBtn.disabled = true;
     dom.loadBtn.textContent = "Yükleniyor…";
-    setStatus("loading", "Playlist bilgileri alınıyor…", true, 12);
+    setStatus("loading", `${labelPrefix} yükleniyor…`, true, 25);
 
     try {
-      const res = await fetch(apiUrl(`playlist?url=${encodeURIComponent(url)}`), {
-        signal: controller.signal,
-      });
+      const res = await fetch(endpoint, { signal: controller.signal });
       const data = await res.json().catch(() => ({}));
-
-      if (!res.ok) {
-        throw new Error(data.error || "Playlist yüklenemedi.");
-      }
-
+      if (!res.ok) throw new Error(data.error || "Liste yüklenemedi.");
       if (!Array.isArray(data.tracks) || data.tracks.length === 0) {
-        throw new Error("Bu playlistte çalınabilir şarkı bulunamadı.");
+        throw new Error("Bu listede şarkı bulunamadı.");
       }
 
-      state.playlistName = data.name || "Spotify Playlist";
+      state.playlistName = data.name || labelPrefix;
       state.playlistId = data.id || "";
       state.tracks = data.tracks.map(prepareTrack);
+      if (inputReset) {
+        dom.playlistInput.value = "";
+        dom.clearUrlBtn.classList.add("hidden");
+      }
 
-      const skippedCount = Math.max(0, (data.total || state.tracks.length) - state.tracks.length);
-      const suffix = skippedCount > 0 ? ` (${skippedCount} eşleşmedi)` : "";
+      const skipped = Math.max(0, (data.total || state.tracks.length) - state.tracks.length);
+      const suffix = skipped > 0 ? ` (${skipped} eşleşmedi)` : "";
       setStatus("ready", `${state.tracks.length} şarkı yüklendi — ${state.playlistName}${suffix}`, false, 100);
-
-      dom.startBtn.disabled = false;
-      dom.startBtn.classList.add("pulse-ready");
+      updateStartButtonState();
+      return true;
     } catch (err) {
-      if (err.name === "AbortError") return;
-      setStatus("error", err.message || "Playlist yüklenirken bir hata oluştu.");
+      if (err.name === "AbortError") return false;
+      setStatus("error", err.message || "Playlist yüklenirken hata oluştu.");
       state.lastLoadedUrl = "";
+      updateStartButtonState();
+      return false;
     } finally {
       if (state.loadingTracksAbort === controller) {
         dom.loadBtn.disabled = false;
@@ -467,47 +953,31 @@
     }
   }
 
-  async function loadDemoPlaylist() {
-    if (state.loadingTracksAbort) {
-      state.loadingTracksAbort.abort();
+  function loadSpotifyPlaylist(rawUrl) {
+    const url = rawUrl.trim();
+    if (!url) {
+      setStatus("error", "Lütfen geçerli bir Spotify playlist linki gir.");
+      return;
     }
-    const controller = new AbortController();
-    state.loadingTracksAbort = controller;
+    state.lastLoadedUrl = url;
+    loadPlaylistFromEndpoint(apiUrl(`playlist?url=${encodeURIComponent(url)}`), "Playlist", false);
+  }
 
-    dom.startBtn.disabled = true;
-    dom.startBtn.classList.remove("pulse-ready");
-    dom.loadBtn.disabled = true;
-    setStatus("loading", "Örnek hit şarkılar yükleniyor…", true, 35);
+  function loadDemoPlaylist() {
+    state.lastLoadedUrl = "demo";
+    return loadPlaylistFromEndpoint(apiUrl("demo"), "Örnek hit listesi", true);
+  }
 
-    try {
-      const res = await fetch(apiUrl("demo"), { signal: controller.signal });
-      const data = await res.json().catch(() => ({}));
-      if (!res.ok || !Array.isArray(data.tracks) || data.tracks.length === 0) {
-        throw new Error(data.error || "Örnek playlist yüklenemedi.");
-      }
-
-      state.playlistName = data.name || "Global & TR Hit Karması";
-      state.playlistId = "demo";
-      state.tracks = data.tracks.map(prepareTrack);
-      state.lastLoadedUrl = "demo";
-      dom.playlistInput.value = "";
-      dom.clearUrlBtn.classList.add("hidden");
-      setStatus("ready", `${state.tracks.length} şarkı yüklendi — ${state.playlistName}`, false, 100);
-      dom.startBtn.disabled = false;
-      dom.startBtn.classList.add("pulse-ready");
-    } catch (err) {
-      if (err.name === "AbortError") return;
-      setStatus("error", err.message || "Örnek playlist yüklenemedi.");
-    } finally {
-      if (state.loadingTracksAbort === controller) {
-        dom.loadBtn.disabled = false;
-      }
-    }
+  function loadCuratedPlaylist() {
+    state.lastLoadedUrl = "curated";
+    return loadPlaylistFromEndpoint(apiUrl("curated"), "Söz & Emoji seçkisi", true);
   }
 
   // ==================== VISUALIZER ====================
   function startVisualizer() {
     stopVisualizer();
+    if (!MODES[state.mode].usesAudio) return;
+
     const canvas = dom.visualizerCanvas;
     const ctx = canvas.getContext("2d");
 
@@ -525,6 +995,7 @@
     }
 
     function draw() {
+      if (state.phase !== "playing" || !MODES[state.mode].usesAudio) return;
       resize();
       const w = canvas.width;
       const h = canvas.height;
@@ -537,8 +1008,9 @@
       const barW = Math.max(3, (usableW - gap * (barCount - 1)) / barCount);
       const centerY = h / 2;
 
+      const isPlayingNow = state.mode === "reverse" ? isReversePlaying : !audio.paused;
       let hasLiveEnergy = false;
-      if (analyser && dataArray && !audio.paused) {
+      if (analyser && dataArray && isPlayingNow) {
         analyser.getByteFrequencyData(dataArray);
         for (let i = 0; i < dataArray.length; i++) {
           if (dataArray[i] > 4) {
@@ -548,16 +1020,15 @@
         }
       }
 
-      vizFallbackPhase += !audio.paused ? 0.085 : 0.02;
+      vizFallbackPhase += isPlayingNow ? 0.085 : 0.02;
 
       const grad = ctx.createLinearGradient(startX, 0, startX + usableW, 0);
-      grad.addColorStop(0, "#9333ea");
-      grad.addColorStop(0.5, "#c084fc");
+      grad.addColorStop(0, state.mode === "lofi" ? "#6366f1" : "#9333ea");
+      grad.addColorStop(0.5, state.mode === "reverse" ? "#f472b6" : "#c084fc");
       grad.addColorStop(1, "#00e5ff");
       ctx.fillStyle = grad;
 
       for (let i = 0; i < barCount; i++) {
-        // Mirror around center for sleek symmetrical look
         const distFromCenter = Math.abs(i - (barCount - 1) / 2) / ((barCount - 1) / 2);
         const envelope = Math.pow(1 - distFromCenter * 0.72, 1.35);
 
@@ -565,7 +1036,7 @@
         if (hasLiveEnergy) {
           const bin = Math.min(dataArray.length - 1, Math.floor(distFromCenter * (dataArray.length * 0.65)));
           level = (dataArray[bin] / 255) * envelope;
-        } else if (!audio.paused) {
+        } else if (isPlayingNow) {
           const wave1 = Math.sin(vizFallbackPhase * 1.4 + i * 0.42);
           const wave2 = Math.cos(vizFallbackPhase * 0.9 - i * 0.25);
           level = (0.28 + 0.46 * Math.abs(wave1 * 0.65 + wave2 * 0.35)) * envelope;
@@ -596,40 +1067,189 @@
     }
   }
 
-  // ==================== AUDIO PLAYBACK ====================
-  function playTrackRandomStart(track) {
-    state.currentTrack = track;
-    state.currentTrackAskedAt = performance.now();
-    state.currentClipStart = 0;
-    dom.audioLoader.classList.remove("hidden");
+  // ==================== STEM BADGE & LIVE TOGGLES ====================
+  function updateModeStatusBadge(text, cls = "") {
+    if (!text) {
+      dom.modeStatusBadge.classList.add("hidden");
+      dom.modeStatusBadge.textContent = "";
+      dom.modeStatusBadge.className = "mode-status-badge hidden";
+      return;
+    }
+    dom.modeStatusBadge.textContent = text;
+    dom.modeStatusBadge.className = `mode-status-badge ${cls}`.trim();
+    dom.modeStatusBadge.classList.remove("hidden");
+  }
 
-    const src = proxyAudioUrl(track.previewUrl);
+  function syncLiveModeBar() {
+    const mode = state.mode;
+    const showBar = ["speed_mod", "lofi", "stem", "reverse", "random_snippet"].includes(mode);
+    dom.gameModeBar.classList.toggle("hidden", !showBar);
+
+    dom.liveSpeedToggle.classList.toggle("hidden", mode !== "speed_mod");
+    dom.liveLofiToggle.classList.toggle("hidden", mode !== "lofi");
+    dom.liveStemToggle.classList.toggle("hidden", mode !== "stem");
+
+    dom.liveSpeedButtons.forEach((b) =>
+      b.classList.toggle("active", parseFloat(b.dataset.liveSpeed) === state.speedRate)
+    );
+    dom.liveLofiButtons.forEach((b) =>
+      b.classList.toggle("active", b.dataset.liveLofi === state.lofiType)
+    );
+    dom.liveStemButtons.forEach((b) =>
+      b.classList.toggle("active", b.dataset.liveStem === state.stemType)
+    );
+
+    if (mode === "reverse") {
+      updateModeStatusBadge("⏪ Tersten çalınıyor — 5 saniyelik nakarat/orta kesit", "info");
+    } else if (mode === "random_snippet") {
+      updateModeStatusBadge("🎲 Şarkının %20–%80 arasından rastgele 5 saniye", "info");
+    } else if (mode === "speed_mod" || mode === "lofi") {
+      updateModeStatusBadge("");
+    } else if (mode === "stem" && state.currentTrack) {
+      const realUrl =
+        state.stemType === "instrumental"
+          ? state.currentTrack.instrumentalUrl
+          : state.currentTrack.acapellaUrl;
+      if (realUrl) {
+        updateModeStatusBadge("✓ Gerçek ayrılmış ses aktif", "real-stem");
+      } else {
+        updateModeStatusBadge("⚠ Bu şarkıda sadece simülasyon aktif", "");
+      }
+    } else {
+      updateModeStatusBadge("");
+    }
+  }
+
+  // ==================== HEARDLE & SNIPPET PROGRESS BARS ====================
+  function updateHeardleUi(currentPlaySec = 0) {
+    const unlockedSec = HEARDLE_STEPS[state.heardleStepIndex] || HEARDLE_MAX_SEC;
+    dom.heardleUnlocked.style.width = `${(unlockedSec / HEARDLE_MAX_SEC) * 100}%`;
+    dom.heardlePlayhead.style.width = `${(Math.min(unlockedSec, currentPlaySec) / HEARDLE_MAX_SEC) * 100}%`;
+    dom.heardleStepLabel.textContent = `Adım ${state.heardleStepIndex + 1}/${HEARDLE_STEPS.length} — ${unlockedSec} sn açık`;
+  }
+
+  function startHeardleProgressLoop() {
+    if (state.progressRaf) cancelAnimationFrame(state.progressRaf);
+    const loop = () => {
+      if (state.phase !== "playing" || state.mode !== "heardle") return;
+      const unlockedSec = HEARDLE_STEPS[state.heardleStepIndex] || HEARDLE_MAX_SEC;
+      const played = Math.max(0, audio.currentTime - state.currentClipStart);
+      updateHeardleUi(played);
+      if (!audio.paused && played >= unlockedSec) {
+        audio.pause();
+        updateHeardleUi(unlockedSec);
+        return;
+      }
+      state.progressRaf = requestAnimationFrame(loop);
+    };
+    state.progressRaf = requestAnimationFrame(loop);
+  }
+
+  function startSnippetProgressLoop(labelText) {
+    if (state.progressRaf) cancelAnimationFrame(state.progressRaf);
+    dom.snippetWindowLabel.textContent = labelText;
+
+    const loop = () => {
+      if (state.phase !== "playing") return;
+      let played = 0;
+      if (state.mode === "reverse") {
+        played = isReversePlaying && audioCtx
+          ? Math.max(0, audioCtx.currentTime - reverseStartCtxTime)
+          : 0;
+      } else {
+        played = Math.max(0, audio.currentTime - state.currentClipStart);
+      }
+      const clamped = Math.min(SNIPPET_LEN_SEC, played);
+      dom.snippetBarFill.style.width = `${(clamped / SNIPPET_LEN_SEC) * 100}%`;
+      dom.snippetTimeLabel.textContent = `${clamped.toFixed(1)} / ${SNIPPET_LEN_SEC.toFixed(1)} sn`;
+      if ((state.mode === "reverse" && !isReversePlaying) || (state.mode !== "reverse" && audio.paused)) {
+        return;
+      }
+      state.progressRaf = requestAnimationFrame(loop);
+    };
+    state.progressRaf = requestAnimationFrame(loop);
+  }
+
+  // ==================== AUDIO PLAYBACK PER MODE ====================
+  function playHtml5Track(track, seq) {
+    const isStem = state.mode === "stem";
+    const stemUrl = isStem
+      ? state.stemType === "instrumental"
+        ? track.instrumentalUrl
+        : track.acapellaUrl
+      : null;
+    const usingRealStem = Boolean(stemUrl);
+    const chosenUrl = stemUrl || track.previewUrl;
+
+    if (!chosenUrl) {
+      advanceToNextTrack(false);
+      return;
+    }
+
+    configureAudioGraphForMode(usingRealStem);
+    syncLiveModeBar();
+
+    dom.audioLoader.classList.remove("hidden");
+    dom.audioLoaderText.textContent = "";
+
     audio.pause();
-    audio.src = src;
-    audio.volume = state.volume;
+    audio.src = resolvePlayableUrl(chosenUrl);
+    audio.volume = state.sfxEnabled ? state.volume : 0;
 
     const handleLoaded = () => {
-      if (state.currentTrack !== track || state.phase !== "playing") return;
+      if (seq !== state.audioLoadSeq || state.currentTrack !== track || state.phase !== "playing") return;
       const dur = Number.isFinite(audio.duration) && audio.duration > 6 ? audio.duration : 30;
-      // Pick a random start leaving at least 5 seconds before the end
-      const maxStart = Math.max(0, dur - 6);
-      const startAt = Math.random() * maxStart;
-      state.currentClipStart = startAt;
+      let startAt = 0;
+
+      if (state.mode === "heardle") {
+        startAt = 0;
+        state.currentClipStart = 0;
+        state.currentSnippetLen = HEARDLE_STEPS[state.heardleStepIndex];
+        updateHeardleUi(0);
+      } else if (state.mode === "random_snippet") {
+        const minStart = dur * 0.2;
+        const maxStart = Math.max(minStart, Math.min(dur * 0.8, dur - SNIPPET_LEN_SEC - 0.5));
+        startAt = minStart + Math.random() * Math.max(0, maxStart - minStart);
+        state.currentClipStart = startAt;
+        state.currentSnippetLen = SNIPPET_LEN_SEC;
+      } else {
+        const maxStart = Math.max(0, dur - 6);
+        startAt = Math.random() * maxStart;
+        state.currentClipStart = startAt;
+        state.currentSnippetLen = 0;
+      }
+
       try {
         audio.currentTime = startAt;
       } catch {
-        // ignore if seek not ready
+        // ignore
       }
+
       audio.play().catch(() => {});
       dom.audioLoader.classList.add("hidden");
       state.audioErrorCount = 0;
+
+      if (state.mode === "heardle") {
+        startHeardleProgressLoop();
+      } else if (state.mode === "random_snippet") {
+        if (state.snippetStopTimer) clearTimeout(state.snippetStopTimer);
+        state.snippetStopTimer = setTimeout(() => {
+          if (seq === state.audioLoadSeq && state.phase === "playing") {
+            audio.pause();
+            dom.snippetBarFill.style.width = "100%";
+            dom.snippetTimeLabel.textContent = `${SNIPPET_LEN_SEC.toFixed(1)} / ${SNIPPET_LEN_SEC.toFixed(1)} sn`;
+          }
+        }, SNIPPET_LEN_SEC * 1000 + 80);
+        startSnippetProgressLoop(
+          `Rastgele 5 sn kesit (${Math.round((startAt / dur) * 100)}% noktasından)`
+        );
+      }
     };
 
     const handleError = () => {
-      if (state.currentTrack !== track || state.phase !== "playing") return;
+      if (seq !== state.audioLoadSeq || state.currentTrack !== track || state.phase !== "playing") return;
       dom.audioLoader.classList.add("hidden");
       state.audioErrorCount++;
-      // Try next track automatically so time isn't wasted on a broken preview link
       if (state.audioErrorCount <= 3) {
         advanceToNextTrack(false);
       } else {
@@ -642,18 +1262,125 @@
     audio.load();
   }
 
+  async function playReverseTrack(track, seq) {
+    stopReverseSource();
+    audio.pause();
+    const ctx = ensureAudioContext();
+    if (!ctx || !track.previewUrl) {
+      advanceToNextTrack(false);
+      return;
+    }
+    clearFxGraph();
+    syncLiveModeBar();
+
+    if (state.reverseAbort) state.reverseAbort.abort();
+    const controller = new AbortController();
+    state.reverseAbort = controller;
+
+    dom.audioLoader.classList.remove("hidden");
+    dom.audioLoaderText.textContent = "Ses ters çevriliyor…";
+    dom.snippetBarFill.style.width = "0%";
+    dom.snippetTimeLabel.textContent = `0.0 / ${SNIPPET_LEN_SEC.toFixed(1)} sn`;
+
+    try {
+      const res = await fetch(resolvePlayableUrl(track.previewUrl), { signal: controller.signal });
+      if (!res.ok) throw new Error("Audio download failed");
+      const arrBuf = await res.arrayBuffer();
+      if (seq !== state.audioLoadSeq || state.phase !== "playing") return;
+
+      const decoded = await ctx.decodeAudioData(arrBuf);
+      if (seq !== state.audioLoadSeq || state.phase !== "playing") return;
+
+      // Reverse every channel in-place via Float32Array.prototype.reverse()
+      for (let ch = 0; ch < decoded.numberOfChannels; ch++) {
+        decoded.getChannelData(ch).reverse();
+      }
+      reverseBuffer = decoded;
+
+      // Pick a 5-second slice from the chorus/middle section (30%-55%)
+      const totalDur = decoded.duration;
+      reverseSliceLen = Math.min(SNIPPET_LEN_SEC, totalDur);
+      const midMin = totalDur * 0.28;
+      const midMax = Math.max(midMin, Math.min(totalDur * 0.58, totalDur - reverseSliceLen));
+      reverseSliceStart = midMin + Math.random() * Math.max(0, midMax - midMin);
+
+      dom.audioLoader.classList.add("hidden");
+      dom.audioLoaderText.textContent = "";
+      state.audioErrorCount = 0;
+      triggerReverseSnippetPlayback();
+    } catch (err) {
+      if (err.name === "AbortError") return;
+      dom.audioLoader.classList.add("hidden");
+      dom.audioLoaderText.textContent = "";
+      state.audioErrorCount++;
+      if (state.audioErrorCount <= 3) {
+        advanceToNextTrack(false);
+      } else {
+        showToast("Tersten oynatma için ses çözülemedi", "info");
+      }
+    }
+  }
+
+  function triggerReverseSnippetPlayback() {
+    if (!reverseBuffer || !audioCtx || !analyser || state.phase !== "playing") return;
+    stopReverseSource();
+    if (audioCtx.state === "suspended") audioCtx.resume().catch(() => {});
+
+    const src = audioCtx.createBufferSource();
+    src.buffer = reverseBuffer;
+    src.connect(analyser);
+    activeBufferSource = src;
+    isReversePlaying = true;
+    reverseStartCtxTime = audioCtx.currentTime;
+
+    src.onended = () => {
+      if (activeBufferSource === src) {
+        isReversePlaying = false;
+        dom.snippetBarFill.style.width = "100%";
+        dom.snippetTimeLabel.textContent = `${reverseSliceLen.toFixed(1)} / ${SNIPPET_LEN_SEC.toFixed(1)} sn`;
+      }
+    };
+
+    src.start(0, reverseSliceStart, reverseSliceLen);
+    startSnippetProgressLoop("⏪ Tersten 5 sn nakarat/orta kesit");
+  }
+
   function replayCurrentClip() {
-    if (!state.currentTrack || state.phase !== "playing") return;
+    if (!state.currentTrack || state.phase !== "playing" || !MODES[state.mode].usesAudio) return;
+
+    if (state.mode === "reverse") {
+      triggerReverseSnippetPlayback();
+      return;
+    }
+
+    if (state.snippetStopTimer) {
+      clearTimeout(state.snippetStopTimer);
+      state.snippetStopTimer = null;
+    }
+
     try {
       audio.currentTime = state.currentClipStart;
     } catch {
       // ignore
     }
     audio.play().catch(() => {});
+
+    if (state.mode === "heardle") {
+      startHeardleProgressLoop();
+    } else if (state.mode === "random_snippet") {
+      const seq = state.audioLoadSeq;
+      state.snippetStopTimer = setTimeout(() => {
+        if (seq === state.audioLoadSeq && state.phase === "playing") {
+          audio.pause();
+          dom.snippetBarFill.style.width = "100%";
+        }
+      }, SNIPPET_LEN_SEC * 1000 + 80);
+      startSnippetProgressLoop("Rastgele 5 sn kesit");
+    }
   }
 
   function rewindCurrentClip(seconds = 3) {
-    if (!state.currentTrack || state.phase !== "playing") return;
+    if (!state.currentTrack || state.phase !== "playing" || !MODES[state.mode].allowRewind) return;
     try {
       audio.currentTime = Math.max(0, audio.currentTime - seconds);
     } catch {
@@ -662,17 +1389,137 @@
     audio.play().catch(() => {});
   }
 
-  // Loop preview smoothly if user takes longer than clip end
+  // Loop preview smoothly in continuous audio modes
   audio.addEventListener("ended", () => {
-    if (state.phase === "playing" && state.currentTrack) {
+    if (
+      state.phase === "playing" &&
+      state.currentTrack &&
+      !["heardle", "random_snippet", "reverse"].includes(state.mode) &&
+      MODES[state.mode].usesAudio
+    ) {
       replayCurrentClip();
     }
   });
 
-  // ==================== GAME FLOW ====================
+  // ==================== CATEGORY 3: LYRICS & EMOJI CLUES ====================
+  function buildMaskedTitle(title, revealLevel) {
+    const clean = stripAnnotations(title) || title;
+    const chars = Array.from(clean);
+    let letterIdx = 0;
+    return chars
+      .map((ch) => {
+        if (/\s/.test(ch)) return "   ";
+        if (!/[A-Za-zÇĞİÖŞÜçğıöşü0-9]/.test(ch)) return ch;
+        const idx = letterIdx++;
+        if (revealLevel === 1) return idx === 0 ? ch.toUpperCase() : "_";
+        if (revealLevel === 2) return idx % 2 === 0 ? ch : "_";
+        return idx % 3 !== 2 ? ch : "_";
+      })
+      .join(" ");
+  }
+
+  function renderHintBox() {
+    if (!state.currentTrack || state.currentHintLevel <= 0) {
+      dom.hintRevealBox.classList.add("hidden");
+      dom.hintRevealBox.textContent = "";
+      return;
+    }
+    const track = state.currentTrack;
+    const artistFirst = track.artist.split(",")[0].trim();
+    const parts = [];
+    parts.push(`Şarkı: ${buildMaskedTitle(track.title, state.currentHintLevel)}`);
+    if (state.currentHintLevel === 1) {
+      parts.push(`Sanatçı baş harfi: ${artistFirst[0]?.toUpperCase() || "?"}…`);
+    } else if (state.currentHintLevel >= 2) {
+      parts.push(`Sanatçı: ${artistFirst}`);
+    }
+    dom.hintRevealBox.textContent = parts.join("  •  ");
+    dom.hintRevealBox.classList.remove("hidden");
+  }
+
+  function revealNextHint() {
+    if (!state.currentTrack || state.phase !== "playing") return;
+    if (state.currentHintLevel < 3) {
+      state.currentHintLevel++;
+      renderHintBox();
+    }
+  }
+
+  async function renderClueTrack(track, seq) {
+    state.currentHintLevel = 0;
+    renderHintBox();
+    dom.lyricsCard.classList.toggle("hidden", state.mode !== "lyrics");
+    dom.emojiCard.classList.toggle("hidden", state.mode !== "emoji");
+
+    if (state.mode === "emoji") {
+      dom.emojiClueText.textContent = track.emojiHint || "🎧 🎵 ✨";
+      return;
+    }
+
+    // Lyrics mode
+    if (track.lyricsHint) {
+      dom.lyricsLoader.classList.add("hidden");
+      dom.lyricsClueText.textContent = `“${track.lyricsHint}”`;
+      return;
+    }
+
+    dom.lyricsClueText.textContent = "";
+    dom.lyricsLoader.classList.remove("hidden");
+
+    if (state.lyricsAbort) state.lyricsAbort.abort();
+    const controller = new AbortController();
+    state.lyricsAbort = controller;
+
+    try {
+      const res = await fetch(
+        apiUrl(`lyrics?title=${encodeURIComponent(track.title)}&artist=${encodeURIComponent(track.artist)}`),
+        { signal: controller.signal }
+      );
+      const data = await res.json().catch(() => ({}));
+      if (seq !== state.audioLoadSeq || state.currentTrack !== track || state.phase !== "playing") return;
+
+      dom.lyricsLoader.classList.add("hidden");
+      if (data.lyricsHint) {
+        track.lyricsHint = data.lyricsHint;
+        dom.lyricsClueText.textContent = `“${data.lyricsHint}”`;
+      } else {
+        dom.lyricsClueText.textContent = "Bu şarkı için söz bulunamadı — ipucu açıldı:";
+        state.currentHintLevel = 1;
+        renderHintBox();
+      }
+    } catch (err) {
+      if (err.name === "AbortError") return;
+      dom.lyricsLoader.classList.add("hidden");
+      dom.lyricsClueText.textContent = "Söz yüklenemedi — ipucunu kullanabilirsin:";
+      state.currentHintLevel = 1;
+      renderHintBox();
+    }
+  }
+
+  // ==================== ROUND LIFECYCLE ====================
+  async function handleStartClick() {
+    if (state.tracks.length === 0 && !MODES[state.mode].usesAudio) {
+      const ok = await loadCuratedPlaylist();
+      if (!ok) return;
+    }
+    startCountdown();
+  }
+
   function startCountdown() {
-    if (state.tracks.length === 0) return;
-    ensureAudioContext();
+    const modeCfg = MODES[state.mode];
+    const validTracks = modeCfg.usesAudio
+      ? state.tracks.filter((t) => Boolean(t.previewUrl))
+      : state.tracks;
+
+    if (validTracks.length === 0) {
+      setStatus("error", "Bu mod için çalınabilir şarkı bulunamadı.");
+      return;
+    }
+
+    cleanupAudioAndTimers();
+    if (modeCfg.usesAudio) ensureAudioContext();
+
+    dom.countdownModeTag.textContent = modeCfg.label;
     showView("countdown");
 
     let count = 3;
@@ -686,7 +1533,6 @@
     renderCount(count);
     playSfx("tick");
 
-    if (state.countdownTimer) clearInterval(state.countdownTimer);
     state.countdownTimer = setInterval(() => {
       count--;
       if (count > 0) {
@@ -698,22 +1544,60 @@
         playSfx("go");
         beginRound();
       }
-    }, 680);
+    }, 620);
+  }
+
+  function configureGameStageForMode() {
+    const modeCfg = MODES[state.mode];
+    const isAudio = modeCfg.usesAudio;
+    const isHeardle = state.mode === "heardle";
+    const isSnippet = state.mode === "random_snippet" || state.mode === "reverse";
+    const isClue = !isAudio;
+
+    dom.activeModePill.textContent = modeCfg.name;
+    dom.hudLeftLabel.textContent = modeCfg.timed ? "SÜRE" : "ŞARKI";
+
+    // Stage visibility
+    dom.visualizerShell.classList.toggle("hidden", !isAudio);
+    dom.heardleBarWrap.classList.toggle("hidden", !isHeardle);
+    dom.snippetBarWrap.classList.toggle("hidden", !isSnippet);
+    dom.clueStage.classList.toggle("hidden", !isClue);
+
+    // Action button visibility
+    dom.replayBtn.classList.toggle("hidden", !isAudio);
+    dom.rewindBtn.classList.toggle("hidden", !modeCfg.allowRewind);
+    dom.hintBtn.classList.toggle("hidden", !isClue);
+    dom.skipBtnLabel.textContent = isHeardle ? "+Süre / Pas Geç" : "Geç / Yeni Şarkı";
+    dom.replayBtnLabel.textContent = isSnippet ? "Kesiti Tekrarla" : "Tekrar";
+
+    syncLiveModeBar();
   }
 
   function beginRound() {
-    state.pool = shuffle(state.tracks);
+    const modeCfg = MODES[state.mode];
+    const eligible = modeCfg.usesAudio
+      ? state.tracks.filter((t) => Boolean(t.previewUrl))
+      : state.tracks.slice();
+
+    state.pool = shuffle(eligible);
+    state.totalInRound = state.pool.length;
+    state.askedCount = 0;
     state.currentTrack = null;
-    state.score = 0;
+    state.points = 0;
+    state.correctCount = 0;
     state.streak = 0;
     state.bestStreak = 0;
+    state.bestCombo = 1;
     state.attempts = 0;
     state.solveTimes = [];
     state.history = [];
     state.audioErrorCount = 0;
+    state.heardleStepIndex = 0;
+    state.currentWrongCount = 0;
+    state.currentHintLevel = 0;
 
     dom.hudScore.textContent = "0";
-    dom.hudTimer.textContent = formatTimer(state.duration);
+    dom.hudCorrectSub.textContent = "0 doğru";
     dom.hudTimer.className = "hud-value hud-timer";
     dom.topProgressFill.style.width = "100%";
     dom.topProgressFill.className = "top-progress-fill";
@@ -722,59 +1606,110 @@
     clearGuessInput();
 
     showView("game");
-    startVisualizer();
+    configureGameStageForMode();
 
-    state.endTime = performance.now() + state.duration * 1000;
+    if (modeCfg.usesAudio) startVisualizer();
+
+    if (modeCfg.timed) {
+      const startSec = state.mode === "speedrun" ? SPEEDRUN_START_SEC : state.duration;
+      state.timerTotalSec = startSec;
+      state.endTime = performance.now() + startSec * 1000;
+      dom.hudTimer.textContent = formatTimer(startSec);
+
+      const tickTimer = () => {
+        if (state.phase !== "playing") return;
+        const remainingMs = state.endTime - performance.now();
+        const remainingSec = Math.max(0, remainingMs / 1000);
+        const pct = Math.max(0, Math.min(100, (remainingSec / state.timerTotalSec) * 100));
+
+        dom.hudTimer.textContent = formatTimer(remainingSec);
+        dom.topProgressFill.style.width = `${pct}%`;
+
+        const warn = remainingSec <= 10 && remainingSec > 5;
+        const danger = remainingSec <= 5;
+        dom.hudTimer.classList.toggle("warning", warn);
+        dom.hudTimer.classList.toggle("danger", danger);
+        dom.topProgressFill.classList.toggle("warning", warn);
+        dom.topProgressFill.classList.toggle("danger", danger);
+
+        if (remainingMs <= 0) {
+          finishRound("timeout");
+          return;
+        }
+        state.timerRaf = requestAnimationFrame(tickTimer);
+      };
+      state.timerRaf = requestAnimationFrame(tickTimer);
+    }
+
     advanceToNextTrack(true);
     dom.guessInput.focus();
-
-    if (state.timerRaf) cancelAnimationFrame(state.timerRaf);
-    const tickTimer = () => {
-      if (state.phase !== "playing") return;
-      const remainingMs = state.endTime - performance.now();
-      const remainingSec = Math.max(0, remainingMs / 1000);
-      const pct = Math.max(0, Math.min(100, (remainingSec / state.duration) * 100));
-
-      dom.hudTimer.textContent = formatTimer(remainingSec);
-      dom.topProgressFill.style.width = `${pct}%`;
-
-      const warn = remainingSec <= 10 && remainingSec > 5;
-      const danger = remainingSec <= 5;
-      dom.hudTimer.classList.toggle("warning", warn);
-      dom.hudTimer.classList.toggle("danger", danger);
-      dom.topProgressFill.classList.toggle("warning", warn);
-      dom.topProgressFill.classList.toggle("danger", danger);
-
-      if (remainingMs <= 0) {
-        finishRound("timeout");
-        return;
-      }
-
-      state.timerRaf = requestAnimationFrame(tickTimer);
-    };
-    state.timerRaf = requestAnimationFrame(tickTimer);
   }
 
-  function updateRemainingLabel() {
+  function updateHudCounters() {
     const remaining = state.pool.length + (state.currentTrack ? 1 : 0);
     dom.remainingLabel.textContent = `${remaining} şarkı kaldı`;
+    if (!MODES[state.mode].timed) {
+      dom.hudTimer.textContent = `${state.askedCount}/${state.totalInRound}`;
+    }
+    dom.hudScore.textContent = String(state.points);
+    dom.hudCorrectSub.textContent = `${state.correctCount} doğru`;
+
+    const mult = comboMultiplierForStreak(state.streak);
+    if (state.streak >= 2) {
+      dom.streakCount.textContent = `${state.streak}x • x${mult}`;
+      dom.streakPill.classList.remove("hidden");
+    } else {
+      dom.streakPill.classList.add("hidden");
+    }
   }
 
   function advanceToNextTrack(initial = false) {
     clearGuessInput();
+    if (state.snippetStopTimer) {
+      clearTimeout(state.snippetStopTimer);
+      state.snippetStopTimer = null;
+    }
+    if (state.progressRaf) {
+      cancelAnimationFrame(state.progressRaf);
+      state.progressRaf = null;
+    }
+    stopReverseSource();
+
     if (state.pool.length === 0) {
-      if (!initial) {
-        finishRound("completed");
-      }
+      if (!initial) finishRound("completed");
       return;
     }
+
     const next = state.pool.pop();
-    updateRemainingLabel();
-    playTrackRandomStart(next);
+    state.currentTrack = next;
+    state.askedCount++;
+    state.currentTrackAskedAt = performance.now();
+    state.heardleStepIndex = 0;
+    state.currentWrongCount = 0;
+    state.currentHintLevel = 0;
+
+    if (state.mode === "heardle") {
+      dom.skipBtnLabel.textContent = "+Süre Aç";
+      updateHeardleUi(0);
+    }
+
+    updateHudCounters();
+
+    const seq = ++state.audioLoadSeq;
+    if (!MODES[state.mode].usesAudio) {
+      renderClueTrack(next, seq);
+    } else if (state.mode === "reverse") {
+      playReverseTrack(next, seq);
+    } else {
+      playHtml5Track(next, seq);
+    }
   }
 
-  function showLastReveal(track) {
-    dom.lastRevealText.textContent = `${track.title} — ${track.artist}`;
+  function showLastReveal(track, isCorrect = true, pointsEarned = 0) {
+    dom.lastRevealBadge.textContent = isCorrect ? "✓" : "→";
+    dom.lastRevealText.textContent = isCorrect
+      ? `${track.title} — ${track.artist} (+${pointsEarned}p)`
+      : `${track.title} — ${track.artist}`;
     dom.lastReveal.classList.remove("hidden");
     if (state.lastRevealTimeout) clearTimeout(state.lastRevealTimeout);
     state.lastRevealTimeout = setTimeout(() => {
@@ -784,25 +1719,31 @@
 
   function handleCorrectGuess(track) {
     const elapsedSec = (performance.now() - state.currentTrackAskedAt) / 1000;
-    state.score++;
+    state.correctCount++;
     state.streak++;
     state.bestStreak = Math.max(state.bestStreak, state.streak);
+    const mult = comboMultiplierForStreak(state.streak);
+    state.bestCombo = Math.max(state.bestCombo, mult);
     state.attempts++;
     state.solveTimes.push(elapsedSec);
-    state.history.push({ track, status: "correct", elapsed: elapsedSec });
 
-    dom.hudScore.textContent = String(state.score);
+    const earned = calculatePoints(elapsedSec, state.currentHintLevel, state.heardleStepIndex, state.streak);
+    state.points += earned;
+    state.history.push({ track, status: "correct", elapsed: elapsedSec, pointsEarned: earned });
+
+    if (state.mode === "speedrun") {
+      state.endTime += SPEEDRUN_BONUS_SEC * 1000;
+      state.timerTotalSec = Math.max(state.timerTotalSec, (state.endTime - performance.now()) / 1000);
+      showToast(`+${SPEEDRUN_BONUS_SEC} sn`, "bonus");
+      playSfx("bonus");
+    }
+
     dom.hudScore.classList.remove("bump");
     void dom.hudScore.offsetWidth;
     dom.hudScore.classList.add("bump");
 
-    if (state.streak >= 2) {
-      dom.streakCount.textContent = `${state.streak}x`;
-      dom.streakPill.classList.remove("hidden");
-    }
-
     if (state.streak === 3 || state.streak === 5 || (state.streak > 5 && state.streak % 5 === 0)) {
-      showToast(`🔥 ${state.streak}x Seri!`, "streak");
+      showToast(`🔥 ${state.streak}x Seri! (x${mult})`, "streak");
     }
 
     dom.guessBox.classList.remove("state-wrong");
@@ -811,14 +1752,30 @@
 
     triggerFlash("correct");
     playSfx("correct");
-    showLastReveal(track);
+    showLastReveal(track, true, earned);
 
     advanceToNextTrack(false);
     dom.guessInput.focus();
   }
 
+  function unlockNextHeardleStepOrSkip() {
+    if (state.heardleStepIndex < HEARDLE_STEPS.length - 1) {
+      state.heardleStepIndex++;
+      const nextSec = HEARDLE_STEPS[state.heardleStepIndex];
+      dom.skipBtnLabel.textContent =
+        state.heardleStepIndex === HEARDLE_STEPS.length - 1 ? "Geç / Yeni Şarkı" : "+Süre Aç";
+      updateHeardleUi(0);
+      showToast(`+${nextSec} sn açıldı`, "info");
+      replayCurrentClip();
+      return true;
+    }
+    return false;
+  }
+
   function handleWrongGuess() {
     state.attempts++;
+    state.currentWrongCount++;
+
     dom.guessBox.classList.remove("state-correct", "state-wrong");
     void dom.guessBox.offsetWidth;
     dom.guessBox.classList.add("state-wrong");
@@ -826,14 +1783,39 @@
 
     triggerFlash("wrong");
     playSfx("wrong");
+
+    if (state.mode === "heardle") {
+      if (!unlockNextHeardleStepOrSkip()) {
+        // Failed on final 15s step
+        const track = state.currentTrack;
+        state.history.push({ track, status: "skipped", elapsed: null, pointsEarned: 0 });
+        state.streak = 0;
+        showLastReveal(track, false);
+        advanceToNextTrack(false);
+        dom.guessInput.focus();
+        return;
+      }
+    } else if (state.mode === "lyrics" || state.mode === "emoji") {
+      revealNextHint();
+    }
+
     dom.guessInput.select();
   }
 
   function skipCurrentTrack() {
     if (state.phase !== "playing" || !state.currentTrack) return;
-    state.history.push({ track: state.currentTrack, status: "skipped", elapsed: null });
+
+    if (state.mode === "heardle" && state.heardleStepIndex < HEARDLE_STEPS.length - 1) {
+      playSfx("skip");
+      unlockNextHeardleStepOrSkip();
+      dom.guessInput.focus();
+      return;
+    }
+
+    const track = state.currentTrack;
+    state.history.push({ track, status: "skipped", elapsed: null, pointsEarned: 0 });
     state.streak = 0;
-    dom.streakPill.classList.add("hidden");
+    showLastReveal(track, false);
     playSfx("skip");
     advanceToNextTrack(false);
     dom.guessInput.focus();
@@ -854,7 +1836,6 @@
     const raw = dom.guessInput.value.trim();
     if (!raw) return;
 
-    // If user highlighted an autocomplete item, submit that item
     if (state.acSelectedIndex >= 0 && state.acMatches[state.acSelectedIndex]) {
       submitGuess(state.acMatches[state.acSelectedIndex]);
       return;
@@ -868,41 +1849,27 @@
   }
 
   function finishRound(reason = "timeout") {
-    if (state.timerRaf) {
-      cancelAnimationFrame(state.timerRaf);
-      state.timerRaf = null;
-    }
-    if (state.countdownTimer) {
-      clearInterval(state.countdownTimer);
-      state.countdownTimer = null;
-    }
-
-    audio.pause();
-    stopVisualizer();
+    const endingTrack = state.currentTrack;
+    cleanupAudioAndTimers();
     closeAutocomplete();
 
-    // Include currently playing song in summary as timeout if timer expired
-    if (reason === "timeout" && state.currentTrack) {
-      state.history.push({ track: state.currentTrack, status: "timeout", elapsed: null });
+    if (reason === "timeout" && endingTrack) {
+      state.history.push({ track: endingTrack, status: "timeout", elapsed: null, pointsEarned: 0 });
     }
     state.currentTrack = null;
 
-    // Populate results screen
-    const tagText = reason === "completed" ? "TÜM PLAYLIST BİTTİ!" : "SÜRE DOLDU";
-    dom.resultsTag.textContent = tagText;
+    dom.resultsTag.textContent = reason === "completed" ? "TÜM LİSTE BİTTİ!" : "OYUN BİTTİ";
     dom.resultsTag.classList.toggle("completed", reason === "completed");
-    dom.resultsScore.textContent = String(state.score);
+    dom.resultsModeBadge.textContent = MODES[state.mode].label;
+    dom.resultsScore.textContent = String(state.points);
+    dom.resultsScoreLabel.textContent = `Toplam Puan (${state.correctCount} Doğru)`;
     dom.resultsPlaylistName.textContent = state.playlistName;
 
-    const accuracy = state.attempts > 0 ? Math.round((state.score / state.attempts) * 100) : 0;
-    const avgSec =
-      state.solveTimes.length > 0
-        ? `${(state.solveTimes.reduce((a, b) => a + b, 0) / state.solveTimes.length).toFixed(1)} sn`
-        : "—";
-
+    const accuracy = state.attempts > 0 ? Math.round((state.correctCount / state.attempts) * 100) : 0;
+    dom.statCorrectCount.textContent = String(state.correctCount);
     dom.statAccuracy.textContent = `${accuracy}%`;
-    dom.statBestStreak.textContent = `${state.bestStreak}x`;
-    dom.statAvgTime.textContent = avgSec;
+    dom.statBestCombo.textContent = `x${state.bestCombo}`;
+    dom.statBestStreak.textContent = String(state.bestStreak);
 
     renderSummaryList();
     showView("results");
@@ -944,22 +1911,21 @@
     const badgeMap = {
       correct: "Bilindi",
       skipped: "Pas",
-      timeout: "Süre Bitti",
+      timeout: "Bitti",
     };
 
     state.history.forEach((entry) => {
-      const { track, status } = entry;
+      const { track, status, pointsEarned } = entry;
+      const hasAudio = Boolean(track.previewUrl);
       const li = document.createElement("li");
-      li.className = `summary-item ${status}`;
+      li.className = `summary-item ${status}${hasAudio ? " has-audio" : ""}`;
 
       const cover = document.createElement("img");
       cover.className = "summary-cover";
       cover.src = track.cover || "";
       cover.alt = track.title;
       cover.loading = "lazy";
-      if (!track.cover) {
-        cover.style.visibility = "hidden";
-      }
+      if (!track.cover) cover.style.visibility = "hidden";
 
       const meta = document.createElement("div");
       meta.className = "summary-meta";
@@ -971,34 +1937,47 @@
       artistEl.textContent = track.artist;
       meta.append(titleEl, artistEl);
 
+      const badgeGroup = document.createElement("div");
+      badgeGroup.className = "summary-badge-group";
       const badge = document.createElement("span");
       badge.className = "summary-badge";
       badge.textContent =
         status === "correct" && entry.elapsed != null
           ? `${badgeMap.correct} • ${entry.elapsed.toFixed(1)}s`
           : badgeMap[status];
+      badgeGroup.appendChild(badge);
+      if (pointsEarned > 0) {
+        const pts = document.createElement("span");
+        pts.className = "summary-points";
+        pts.textContent = `+${pointsEarned}p`;
+        badgeGroup.appendChild(pts);
+      }
 
-      const playBtn = document.createElement("button");
-      playBtn.type = "button";
-      playBtn.className = "summary-play-btn";
-      playBtn.title = "Önizlemeyi dinle";
-      playBtn.setAttribute("aria-label", `${track.title} önizlemesini dinle`);
-      playBtn.innerHTML = playIconSvg();
-      playBtn.addEventListener("click", () => {
-        if (state.activeSummaryTrackId === track.id && !summaryAudio.paused) {
+      li.append(cover, meta, badgeGroup);
+
+      if (hasAudio) {
+        const playBtn = document.createElement("button");
+        playBtn.type = "button";
+        playBtn.className = "summary-play-btn has-audio";
+        playBtn.title = "Önizlemeyi dinle";
+        playBtn.setAttribute("aria-label", `${track.title} önizlemesini dinle`);
+        playBtn.innerHTML = playIconSvg();
+        playBtn.addEventListener("click", () => {
+          if (state.activeSummaryTrackId === track.id && !summaryAudio.paused) {
+            stopSummaryAudio();
+            return;
+          }
           stopSummaryAudio();
-          return;
-        }
-        stopSummaryAudio();
-        state.activeSummaryTrackId = track.id;
-        playBtn.classList.add("playing");
-        playBtn.innerHTML = pauseIconSvg();
-        summaryAudio.src = proxyAudioUrl(track.previewUrl);
-        summaryAudio.volume = state.volume;
-        summaryAudio.play().catch(stopSummaryAudio);
-      });
+          state.activeSummaryTrackId = track.id;
+          playBtn.classList.add("playing");
+          playBtn.innerHTML = pauseIconSvg();
+          summaryAudio.src = resolvePlayableUrl(track.previewUrl);
+          summaryAudio.volume = state.sfxEnabled ? state.volume : 0;
+          summaryAudio.play().catch(stopSummaryAudio);
+        });
+        li.appendChild(playBtn);
+      }
 
-      li.append(cover, meta, badge, playBtn);
       dom.summaryList.appendChild(li);
     });
   }
@@ -1056,7 +2035,7 @@
 
       li.append(t, a);
       li.addEventListener("mousedown", (e) => {
-        e.preventDefault(); // prevent input blur before click registers
+        e.preventDefault();
         submitGuess(track);
       });
       dom.autocompleteList.appendChild(li);
@@ -1070,21 +2049,16 @@
     const items = dom.autocompleteList.querySelectorAll(".autocomplete-item");
     items.forEach((el, i) => {
       el.classList.toggle("selected", i === index);
-      if (i === index) {
-        el.scrollIntoView({ block: "nearest" });
-      }
+      if (i === index) el.scrollIntoView({ block: "nearest" });
     });
   }
 
   // ==================== EVENT LISTENERS ====================
-  // Sound & Volume
   dom.volumeToggle.addEventListener("click", () => {
     state.sfxEnabled = !state.sfxEnabled;
     dom.iconSoundOn.classList.toggle("hidden", !state.sfxEnabled);
     dom.iconSoundOff.classList.toggle("hidden", state.sfxEnabled);
-    const effVol = state.sfxEnabled ? state.volume : 0;
-    audio.volume = effVol;
-    summaryAudio.volume = effVol;
+    updateMasterVolume();
   });
 
   dom.musicVolume.addEventListener("input", () => {
@@ -1092,21 +2066,103 @@
     state.sfxEnabled = state.volume > 0;
     dom.iconSoundOn.classList.toggle("hidden", !state.sfxEnabled);
     dom.iconSoundOff.classList.toggle("hidden", state.sfxEnabled);
-    audio.volume = state.volume;
-    summaryAudio.volume = state.volume;
+    updateMasterVolume();
   });
 
-  // Home controls
+  // Mode cards & pre-game toggles
+  dom.modeButtons.forEach((btn) => {
+    btn.addEventListener("click", () => selectMode(btn.dataset.mode, true));
+  });
+
+  dom.durationButtons.forEach((btn) => {
+    btn.addEventListener("click", () => {
+      state.duration = parseInt(btn.dataset.duration, 10) || 60;
+      dom.durationButtons.forEach((b) => {
+        const active = b === btn;
+        b.classList.toggle("active", active);
+        b.setAttribute("aria-checked", String(active));
+      });
+    });
+  });
+
+  dom.speedPreButtons.forEach((btn) => {
+    btn.addEventListener("click", () => {
+      state.speedRate = parseFloat(btn.dataset.speedRate);
+      dom.speedPreButtons.forEach((b) => {
+        const active = b === btn;
+        b.classList.toggle("active", active);
+        b.setAttribute("aria-checked", String(active));
+      });
+    });
+  });
+
+  dom.lofiPreButtons.forEach((btn) => {
+    btn.addEventListener("click", () => {
+      state.lofiType = btn.dataset.lofiType;
+      dom.lofiPreButtons.forEach((b) => {
+        const active = b === btn;
+        b.classList.toggle("active", active);
+        b.setAttribute("aria-checked", String(active));
+      });
+    });
+  });
+
+  dom.stemPreButtons.forEach((btn) => {
+    btn.addEventListener("click", () => {
+      state.stemType = btn.dataset.stemType;
+      dom.stemPreButtons.forEach((b) => {
+        const active = b === btn;
+        b.classList.toggle("active", active);
+        b.setAttribute("aria-checked", String(active));
+      });
+    });
+  });
+
+  // Live in-game toggles (instant switch mid-track!)
+  dom.liveSpeedButtons.forEach((btn) => {
+    btn.addEventListener("click", () => {
+      state.speedRate = parseFloat(btn.dataset.liveSpeed);
+      if ("preservesPitch" in audio) audio.preservesPitch = false;
+      if ("mozPreservesPitch" in audio) audio.mozPreservesPitch = false;
+      if ("webkitPreservesPitch" in audio) audio.webkitPreservesPitch = false;
+      audio.playbackRate = state.speedRate;
+      syncLiveModeBar();
+      dom.guessInput.focus();
+    });
+  });
+
+  dom.liveLofiButtons.forEach((btn) => {
+    btn.addEventListener("click", () => {
+      state.lofiType = btn.dataset.liveLofi;
+      configureAudioGraphForMode(false);
+      syncLiveModeBar();
+      dom.guessInput.focus();
+    });
+  });
+
+  dom.liveStemButtons.forEach((btn) => {
+    btn.addEventListener("click", () => {
+      state.stemType = btn.dataset.liveStem;
+      if (state.phase === "playing" && state.currentTrack) {
+        const seq = ++state.audioLoadSeq;
+        playHtml5Track(state.currentTrack, seq);
+      } else {
+        syncLiveModeBar();
+      }
+      dom.guessInput.focus();
+    });
+  });
+
+  // Playlist input
   let autoLoadTimeout = null;
   dom.playlistInput.addEventListener("input", () => {
     const val = dom.playlistInput.value;
     dom.clearUrlBtn.classList.toggle("hidden", !val);
     if (!val.trim()) {
       setStatus("", "");
-      dom.startBtn.disabled = true;
-      dom.startBtn.classList.remove("pulse-ready");
       state.tracks = [];
       state.lastLoadedUrl = "";
+      updateStartButtonState();
       return;
     }
     if (looksLikeSpotifyInput(val) && val.trim() !== state.lastLoadedUrl) {
@@ -1134,7 +2190,7 @@
     if (e.key === "Enter") {
       e.preventDefault();
       if (state.tracks.length > 0 && dom.playlistInput.value.trim() === state.lastLoadedUrl) {
-        startCountdown();
+        handleStartClick();
       } else {
         loadSpotifyPlaylist(dom.playlistInput.value);
       }
@@ -1145,36 +2201,19 @@
     dom.playlistInput.value = "";
     dom.clearUrlBtn.classList.add("hidden");
     setStatus("", "");
-    dom.startBtn.disabled = true;
-    dom.startBtn.classList.remove("pulse-ready");
     state.tracks = [];
     state.lastLoadedUrl = "";
+    updateStartButtonState();
     dom.playlistInput.focus();
   });
 
-  dom.loadBtn.addEventListener("click", () => {
-    loadSpotifyPlaylist(dom.playlistInput.value);
-  });
-
+  dom.loadBtn.addEventListener("click", () => loadSpotifyPlaylist(dom.playlistInput.value));
   dom.demoBtn.addEventListener("click", loadDemoPlaylist);
+  dom.curatedBtn.addEventListener("click", loadCuratedPlaylist);
+  dom.startBtn.addEventListener("click", handleStartClick);
 
-  dom.durationButtons.forEach((btn) => {
-    btn.addEventListener("click", () => {
-      state.duration = parseInt(btn.dataset.duration, 10) || 60;
-      dom.durationButtons.forEach((b) => {
-        const active = b === btn;
-        b.classList.toggle("active", active);
-        b.setAttribute("aria-checked", String(active));
-      });
-    });
-  });
-
-  dom.startBtn.addEventListener("click", startCountdown);
-
-  // In-game controls
-  dom.guessInput.addEventListener("input", () => {
-    renderAutocomplete(dom.guessInput.value);
-  });
+  // Guess input & shortcuts
+  dom.guessInput.addEventListener("input", () => renderAutocomplete(dom.guessInput.value));
 
   dom.guessInput.addEventListener("keydown", (e) => {
     if (state.phase !== "playing") return;
@@ -1211,20 +2250,18 @@
       return;
     }
 
-    if (e.key === "ArrowLeft" && !dom.guessInput.value) {
+    if (e.key === "ArrowLeft" && !dom.guessInput.value && MODES[state.mode].allowRewind) {
       e.preventDefault();
       rewindCurrentClip(3);
       return;
     }
 
-    if (e.code === "Space" && (e.ctrlKey || !dom.guessInput.value)) {
+    if (e.code === "Space" && (e.ctrlKey || !dom.guessInput.value) && MODES[state.mode].usesAudio) {
       e.preventDefault();
       replayCurrentClip();
-      return;
     }
   });
 
-  // Global keyboard shortcuts during play when focus isn't inside the input
   document.addEventListener("keydown", (e) => {
     if (state.phase !== "playing") return;
     if (document.activeElement === dom.guessInput) return;
@@ -1232,10 +2269,10 @@
     if (e.key === "Tab" || e.key === "Escape" || e.key === "ArrowRight") {
       e.preventDefault();
       skipCurrentTrack();
-    } else if (e.code === "Space" || e.key === "r" || e.key === "R") {
+    } else if ((e.code === "Space" || e.key === "r" || e.key === "R") && MODES[state.mode].usesAudio) {
       e.preventDefault();
       replayCurrentClip();
-    } else if (e.key === "ArrowLeft") {
+    } else if (e.key === "ArrowLeft" && MODES[state.mode].allowRewind) {
       e.preventDefault();
       rewindCurrentClip(3);
     }
@@ -1254,16 +2291,27 @@
     rewindCurrentClip(3);
     dom.guessInput.focus();
   });
+  dom.hintBtn.addEventListener("click", () => {
+    revealNextHint();
+    dom.guessInput.focus();
+  });
   dom.skipBtn.addEventListener("click", skipCurrentTrack);
+  dom.changeModeBtn.addEventListener("click", () => {
+    cleanupAudioAndTimers();
+    showView("home");
+    updateStartButtonState();
+  });
   dom.quitBtn.addEventListener("click", () => finishRound("timeout"));
 
-  // Results actions
+  // Results buttons
   dom.replayRoundBtn.addEventListener("click", startCountdown);
   dom.newPlaylistBtn.addEventListener("click", () => {
+    cleanupAudioAndTimers();
     showView("home");
-    dom.playlistInput.focus();
+    updateStartButtonState();
   });
 
-  // Initial focus
-  dom.playlistInput.focus();
+  // Init from URL hash if present
+  const initialHash = window.location.hash.replace(/^#/, "");
+  selectMode(MODES[initialHash] ? initialHash : "classic", false);
 })();

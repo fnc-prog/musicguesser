@@ -3,10 +3,10 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <meta name="description" content="Spotify çalma listelerinle zamana karşı şarkı tahmin oyunu." />
+  <meta name="description" content="Spotify çalma listelerinle çok modlu şarkı tahmin oyunu." />
   <meta name="theme-color" content="#9333ea" />
   <link rel="icon" type="image/svg+xml" href="favicon.svg" />
-  <title>PerverGuess — Zamana Karşı Şarkı Tahmin Oyunu</title>
+  <title>PerverGuess — Çok Modlu Şarkı Tahmin Oyunu</title>
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link
@@ -23,7 +23,7 @@
     <div class="grid-overlay"></div>
   </div>
 
-  <!-- Top edge timer progress bar (visible during gameplay) -->
+  <!-- Top edge timer progress bar (visible during timed gameplay) -->
   <div class="top-progress" id="topProgress" aria-hidden="true">
     <div class="top-progress-fill" id="topProgressFill"></div>
   </div>
@@ -53,15 +53,15 @@
     </div>
   </div>
 
-  <!-- Toast / Streak banner -->
+  <!-- Toast / Streak / Bonus banner -->
   <div class="toast-layer" id="toastLayer" aria-live="polite"></div>
 
-  <!-- Screen flash overlay (green correct / red wrong) -->
+  <!-- Screen flash overlay (correct / wrong) -->
   <div class="screen-flash" id="screenFlash" aria-hidden="true"></div>
 
   <main class="app-shell">
-    <!-- ==================== HOME VIEW ==================== -->
-    <section id="view-home" class="view view-active" aria-label="Ana Ekran">
+    <!-- ==================== HOME / MODE SELECTOR VIEW ==================== -->
+    <section id="view-home" class="view view-active" aria-label="Ana Ekran ve Mod Seçimi">
       <div class="home-card">
         <header class="brand-header">
           <div class="brand-logo" aria-hidden="true">
@@ -117,39 +117,177 @@
               </div>
             </div>
 
-            <!-- Subtle quick demo option -->
+            <!-- Quick playlist loaders -->
             <div id="demoRow" class="demo-row">
               <button type="button" id="demoBtn" class="ghost-link">
-                Örnek çalma listesiyle hemen dene →
+                Örnek hit listesi →
+              </button>
+              <span class="demo-sep" aria-hidden="true">•</span>
+              <button type="button" id="curatedBtn" class="ghost-link">
+                Söz & Emoji seçkisi (25 şarkı) →
               </button>
             </div>
           </div>
 
-          <!-- Duration selector -->
-          <div class="duration-group" role="radiogroup" aria-label="Oyun süresi">
-            <button
-              type="button"
-              class="duration-option"
-              data-duration="30"
-              role="radio"
-              aria-checked="false"
-            >
-              30 Saniye
-            </button>
-            <button
-              type="button"
-              class="duration-option active"
-              data-duration="60"
-              role="radio"
-              aria-checked="true"
-            >
-              60 Saniye
-            </button>
+          <!-- ==================== MODE SELECTOR ==================== -->
+          <div class="mode-selector" aria-label="Oyun Modu Seçimi">
+            <div class="mode-selector-head">
+              <span class="section-eyebrow">OYUN MODU SEÇ</span>
+              <button
+                type="button"
+                class="mode-chip-classic active"
+                data-mode="classic"
+                aria-pressed="true"
+              >
+                ⚡ Klasik (Time Attack)
+              </button>
+            </div>
+
+            <div class="mode-categories">
+              <!-- Category 1: Süre ve Kesit -->
+              <div class="mode-category">
+                <h2 class="category-title">
+                  <span class="cat-dot cat-time"></span>
+                  Süre ve Kesit
+                </h2>
+                <div class="mode-grid">
+                  <button type="button" class="mode-card" data-mode="heardle" aria-pressed="false">
+                    <span class="mode-icon">📶</span>
+                    <span class="mode-meta">
+                      <span class="mode-name">Kademeli Süre</span>
+                      <span class="mode-desc">Heardle • 1s → 15s</span>
+                    </span>
+                  </button>
+                  <button type="button" class="mode-card" data-mode="reverse" aria-pressed="false">
+                    <span class="mode-icon">⏪</span>
+                    <span class="mode-meta">
+                      <span class="mode-name">Tersine Sarılmış</span>
+                      <span class="mode-desc">Reverse • 5 sn tersten</span>
+                    </span>
+                  </button>
+                  <button type="button" class="mode-card" data-mode="random_snippet" aria-pressed="false">
+                    <span class="mode-icon">🎲</span>
+                    <span class="mode-meta">
+                      <span class="mode-name">Rastgele Kesit</span>
+                      <span class="mode-desc">%20–%80 arası 5 sn</span>
+                    </span>
+                  </button>
+                  <button type="button" class="mode-card" data-mode="speedrun" aria-pressed="false">
+                    <span class="mode-icon">🚀</span>
+                    <span class="mode-meta">
+                      <span class="mode-name">Speedrun (60sn)</span>
+                      <span class="mode-desc">Her doğru +5 sn</span>
+                    </span>
+                  </button>
+                </div>
+              </div>
+
+              <!-- Category 2: Ses Manipülasyonu -->
+              <div class="mode-category">
+                <h2 class="category-title">
+                  <span class="cat-dot cat-audio"></span>
+                  Ses Manipülasyonu
+                </h2>
+                <div class="mode-grid mode-grid-3">
+                  <button type="button" class="mode-card" data-mode="speed_mod" aria-pressed="false">
+                    <span class="mode-icon">🐢</span>
+                    <span class="mode-meta">
+                      <span class="mode-name">Slowed / Sped Up</span>
+                      <span class="mode-desc">0.6x / 1.5x doğal ton</span>
+                    </span>
+                  </button>
+                  <button type="button" class="mode-card" data-mode="stem" aria-pressed="false">
+                    <span class="mode-icon">🎤</span>
+                    <span class="mode-meta">
+                      <span class="mode-name">Enstrümantal / A Capella</span>
+                      <span class="mode-desc">Vokal ayrıştırma</span>
+                    </span>
+                  </button>
+                  <button type="button" class="mode-card" data-mode="lofi" aria-pressed="false">
+                    <span class="mode-icon">🌊</span>
+                    <span class="mode-meta">
+                      <span class="mode-name">Bozuk Ses</span>
+                      <span class="mode-desc">Lo-fi / 8-Bit / 400Hz</span>
+                    </span>
+                  </button>
+                </div>
+              </div>
+
+              <!-- Category 3: Bilgi ve Söz -->
+              <div class="mode-category">
+                <h2 class="category-title">
+                  <span class="cat-dot cat-clue"></span>
+                  Bilgi ve Söz
+                </h2>
+                <div class="mode-grid">
+                  <button type="button" class="mode-card" data-mode="lyrics" aria-pressed="false">
+                    <span class="mode-icon">📝</span>
+                    <span class="mode-meta">
+                      <span class="mode-name">Sözden Bul</span>
+                      <span class="mode-desc">Lyrics • Ses olmadan</span>
+                    </span>
+                  </button>
+                  <button type="button" class="mode-card" data-mode="emoji" aria-pressed="false">
+                    <span class="mode-icon">🧩</span>
+                    <span class="mode-meta">
+                      <span class="mode-name">Emoji ile Tahmin</span>
+                      <span class="mode-desc">İpucu emojileriyle bul</span>
+                    </span>
+                  </button>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <!-- Contextual sub-option panel for selected mode -->
+          <div id="modeSubOptions" class="mode-sub-options">
+            <!-- Classic Duration selector -->
+            <div id="opt-classic" class="duration-group" role="radiogroup" aria-label="Oyun süresi">
+              <button type="button" class="duration-option" data-duration="30" role="radio" aria-checked="false">
+                30 Saniye
+              </button>
+              <button type="button" class="duration-option active" data-duration="60" role="radio" aria-checked="true">
+                60 Saniye
+              </button>
+            </div>
+
+            <!-- Slowed / Sped Up pre-selector -->
+            <div id="opt-speed_mod" class="duration-group hidden" role="radiogroup" aria-label="Hız modu">
+              <button type="button" class="sub-option active" data-speed-rate="0.6" role="radio" aria-checked="true">
+                Slowed (0.6x)
+              </button>
+              <button type="button" class="sub-option" data-speed-rate="1.5" role="radio" aria-checked="false">
+                Sped Up (1.5x)
+              </button>
+            </div>
+
+            <!-- Lo-fi / 8-Bit pre-selector -->
+            <div id="opt-lofi" class="duration-group hidden" role="radiogroup" aria-label="Filtre efekti">
+              <button type="button" class="sub-option active" data-lofi-type="underwater" role="radio" aria-checked="true">
+                Su Altı (400Hz)
+              </button>
+              <button type="button" class="sub-option" data-lofi-type="bit8" role="radio" aria-checked="false">
+                8-Bit / Lo-fi
+              </button>
+            </div>
+
+            <!-- Instrumental / A Capella pre-selector -->
+            <div id="opt-stem" class="duration-group hidden" role="radiogroup" aria-label="Kanal seçimi">
+              <button type="button" class="sub-option active" data-stem-type="instrumental" role="radio" aria-checked="true">
+                Enstrümantal
+              </button>
+              <button type="button" class="sub-option" data-stem-type="acapella" role="radio" aria-checked="false">
+                A Capella
+              </button>
+            </div>
+
+            <!-- Mode summary note for other modes -->
+            <div id="opt-note" class="mode-note hidden"></div>
           </div>
 
           <!-- Start button -->
           <button type="button" id="startBtn" class="btn-primary" disabled>
-            <span>Oyunu Başlat</span>
+            <span id="startBtnLabel">Oyunu Başlat</span>
             <svg viewBox="0 0 24 24" width="20" height="20" fill="currentColor" aria-hidden="true">
               <polygon points="6 4 20 12 6 20 6 4"></polygon>
             </svg>
@@ -161,6 +299,7 @@
     <!-- ==================== COUNTDOWN VIEW ==================== -->
     <section id="view-countdown" class="view" aria-label="Geri Sayım">
       <div class="countdown-stage">
+        <span id="countdownModeTag" class="countdown-mode-tag"></span>
         <div class="countdown-ring">
           <span id="countdownNumber" class="countdown-number">3</span>
         </div>
@@ -173,31 +312,51 @@
       <!-- Top HUD -->
       <header class="game-hud">
         <div class="hud-stat hud-timer-wrap">
-          <span class="hud-label">SÜRE</span>
+          <span id="hudLeftLabel" class="hud-label">SÜRE</span>
           <span id="hudTimer" class="hud-value hud-timer">01:00</span>
         </div>
 
         <div class="hud-center">
+          <div id="activeModePill" class="active-mode-pill">Klasik</div>
           <div id="streakPill" class="streak-pill hidden">
             <span class="streak-flame">🔥</span>
-            <span id="streakCount">2x</span>
+            <span id="streakCount">2x • x1.5</span>
           </div>
           <div id="remainingLabel" class="remaining-label"></div>
         </div>
 
         <div class="hud-stat hud-score-wrap">
-          <span class="hud-label">SKOR</span>
+          <span class="hud-label">PUAN</span>
           <span id="hudScore" class="hud-value hud-score">0</span>
+          <span id="hudCorrectSub" class="hud-sub">0 doğru</span>
         </div>
       </header>
 
-      <!-- Visualizer stage -->
+      <!-- Live in-game mode toggle bar (for Category 2 modes & badges) -->
+      <div id="gameModeBar" class="game-mode-bar hidden">
+        <div id="liveSpeedToggle" class="live-toggle hidden" role="group" aria-label="Hız değiştir">
+          <button type="button" class="live-toggle-btn active" data-live-speed="0.6">Slowed (0.6x)</button>
+          <button type="button" class="live-toggle-btn" data-live-speed="1.5">Sped Up (1.5x)</button>
+        </div>
+        <div id="liveLofiToggle" class="live-toggle hidden" role="group" aria-label="Efekt değiştir">
+          <button type="button" class="live-toggle-btn active" data-live-lofi="underwater">Su Altı (400Hz)</button>
+          <button type="button" class="live-toggle-btn" data-live-lofi="bit8">8-Bit / Lo-fi</button>
+        </div>
+        <div id="liveStemToggle" class="live-toggle hidden" role="group" aria-label="Ses kanalı değiştir">
+          <button type="button" class="live-toggle-btn active" data-live-stem="instrumental">Enstrümantal</button>
+          <button type="button" class="live-toggle-btn" data-live-stem="acapella">A Capella</button>
+        </div>
+        <span id="modeStatusBadge" class="mode-status-badge hidden"></span>
+      </div>
+
+      <!-- Center Stage (Audio Visualizer OR Text/Emoji Clue) -->
       <div class="stage-center">
         <div id="lastReveal" class="last-reveal hidden" aria-live="polite">
-          <span class="last-reveal-badge">✓</span>
+          <span id="lastRevealBadge" class="last-reveal-badge">✓</span>
           <span id="lastRevealText"></span>
         </div>
 
+        <!-- Audio Visualizer Stage -->
         <div class="visualizer-shell" id="visualizerShell">
           <canvas id="visualizerCanvas" width="520" height="170"></canvas>
           <button
@@ -214,7 +373,55 @@
           </button>
           <div id="audioLoader" class="audio-loader hidden" aria-hidden="true">
             <span class="spinner"></span>
+            <span id="audioLoaderText" class="audio-loader-text"></span>
           </div>
+        </div>
+
+        <!-- Heardle 15-second segmented progress bar -->
+        <div id="heardleBarWrap" class="heardle-bar-wrap hidden" aria-label="Kademeli süre ilerlemesi">
+          <div class="heardle-bar-track" id="heardleTrack">
+            <div class="heardle-unlocked" id="heardleUnlocked"></div>
+            <div class="heardle-playhead" id="heardlePlayhead"></div>
+            <span class="heardle-tick" style="left: 6.6667%"></span>
+            <span class="heardle-tick" style="left: 13.3333%"></span>
+            <span class="heardle-tick" style="left: 26.6667%"></span>
+            <span class="heardle-tick" style="left: 46.6667%"></span>
+            <span class="heardle-tick" style="left: 73.3333%"></span>
+          </div>
+          <div class="heardle-labels">
+            <span id="heardleStepLabel">Adım 1/6 — 1 sn açık</span>
+            <span class="heardle-marks">1s • 2s • 4s • 7s • 11s • 15s</span>
+          </div>
+        </div>
+
+        <!-- Snippet 5s progress bar (Random Snippet & Reverse) -->
+        <div id="snippetBarWrap" class="snippet-bar-wrap hidden" aria-label="Kesit ilerlemesi">
+          <div class="snippet-bar-track">
+            <div class="snippet-bar-fill" id="snippetBarFill"></div>
+          </div>
+          <div class="snippet-labels">
+            <span id="snippetWindowLabel">5 sn kesit</span>
+            <span id="snippetTimeLabel">0.0 / 5.0 sn</span>
+          </div>
+        </div>
+
+        <!-- Non-audio Clue Stage (Lyrics & Emoji Modes) -->
+        <div id="clueStage" class="clue-stage hidden">
+          <div id="lyricsCard" class="clue-card lyrics-card hidden">
+            <span class="clue-eyebrow">ŞARKI SÖZÜ</span>
+            <blockquote id="lyricsClueText" class="lyrics-text">“…”</blockquote>
+            <div id="lyricsLoader" class="clue-loader hidden">
+              <span class="spinner"></span>
+              <span>Söz aranıyor…</span>
+            </div>
+          </div>
+
+          <div id="emojiCard" class="clue-card emoji-card hidden">
+            <span class="clue-eyebrow">EMOJİ İPUCU</span>
+            <div id="emojiClueText" class="emoji-text" aria-label="Emoji ipucu">🎧 🎵 ✨</div>
+          </div>
+
+          <div id="hintRevealBox" class="hint-reveal-box hidden" aria-live="polite"></div>
         </div>
       </div>
 
@@ -250,7 +457,7 @@
               <polyline points="1 4 1 10 7 10"></polyline>
               <path d="M3.51 15a9 9 0 1 0 2.13-9.36L1 10"></path>
             </svg>
-            <span>Tekrar</span>
+            <span id="replayBtnLabel">Tekrar</span>
             <kbd>Space</kbd>
           </button>
 
@@ -263,8 +470,12 @@
             <kbd>←</kbd>
           </button>
 
+          <button type="button" id="hintBtn" class="action-btn hidden" title="Harf veya sanatçı ipucu al">
+            <span>💡 İpucu Al</span>
+          </button>
+
           <button type="button" id="skipBtn" class="action-btn action-skip" title="Pas geç ve yeni şarkıya geç">
-            <span>Geç / Yeni Şarkı</span>
+            <span id="skipBtnLabel">Geç / Yeni Şarkı</span>
             <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
               <polygon points="5 4 15 12 5 20 5 4"></polygon>
               <line x1="19" y1="5" x2="19" y2="19"></line>
@@ -273,7 +484,11 @@
           </button>
         </div>
 
-        <button type="button" id="quitBtn" class="quit-link">Turu Bitir</button>
+        <div class="game-footer-links">
+          <button type="button" id="changeModeBtn" class="quit-link">← Mod Değiştir</button>
+          <span class="demo-sep" aria-hidden="true">•</span>
+          <button type="button" id="quitBtn" class="quit-link quit-danger">Turu Bitir</button>
+        </div>
       </div>
     </section>
 
@@ -282,25 +497,30 @@
       <div class="results-card">
         <div class="results-hero">
           <span id="resultsTag" class="results-tag">SÜRE DOLDU</span>
+          <span id="resultsModeBadge" class="results-mode-badge">Klasik</span>
           <div class="results-score-wrap">
             <span id="resultsScore" class="results-score">0</span>
-            <span class="results-score-label">Doğru Tahmin</span>
+            <span id="resultsScoreLabel" class="results-score-label">Toplam Puan</span>
           </div>
           <p id="resultsPlaylistName" class="results-playlist-name"></p>
         </div>
 
-        <div class="results-stats">
+        <div class="results-stats results-stats-4">
+          <div class="stat-box">
+            <span id="statCorrectCount" class="stat-value">0</span>
+            <span class="stat-label">Doğru</span>
+          </div>
           <div class="stat-box">
             <span id="statAccuracy" class="stat-value">0%</span>
             <span class="stat-label">İsabet</span>
           </div>
           <div class="stat-box">
-            <span id="statBestStreak" class="stat-value">0x</span>
-            <span class="stat-label">En İyi Seri</span>
+            <span id="statBestCombo" class="stat-value">1x</span>
+            <span class="stat-label">Max Kombo</span>
           </div>
           <div class="stat-box">
-            <span id="statAvgTime" class="stat-value">-</span>
-            <span class="stat-label">Ort. Süre</span>
+            <span id="statBestStreak" class="stat-value">0</span>
+            <span class="stat-label">En İyi Seri</span>
           </div>
         </div>
 
@@ -310,10 +530,10 @@
               <polyline points="23 4 23 10 17 10"></polyline>
               <path d="M20.49 15a9 9 0 1 1-2.12-9.36L23 10"></path>
             </svg>
-            <span>Aynı Playlist ile Tekrar Oyna</span>
+            <span>Aynı Mod ile Tekrar Oyna</span>
           </button>
           <button type="button" id="newPlaylistBtn" class="btn-secondary">
-            Yeni Playlist Gir
+            Mod Değiştir / Yeni Playlist
           </button>
         </div>
 

@@ -32,6 +32,9 @@ const MIME_TYPES = {
   ".jpeg": "image/jpeg",
   ".webp": "image/webp",
   ".ico": "image/x-icon",
+  ".mp3": "audio/mpeg",
+  ".wav": "audio/wav",
+  ".ogg": "audio/ogg",
 };
 
 const ALLOWED_AUDIO_HOSTS = [
@@ -46,8 +49,161 @@ const ALLOWED_AUDIO_HOSTS = [
 // Simple in-memory caches with TTL
 const playlistCache = new Map(); // id -> { expiresAt, payload }
 const trackPreviewCache = new Map(); // key -> { expiresAt, data }
+const lyricsCache = new Map(); // key -> { expiresAt, hint }
 const PLAYLIST_TTL_MS = 20 * 60 * 1000;
 const TRACK_TTL_MS = 60 * 60 * 1000;
+const LYRICS_TTL_MS = 6 * 60 * 60 * 1000;
+
+// Load curated song metadata (lyricsHint, emojiHint, instrumentalUrl, acapellaUrl)
+let curatedSongs = [];
+const curatedByKey = new Map();
+function loadCuratedSongs() {
+  try {
+    const raw = fs.readFileSync(path.join(PUBLIC_DIR, "songs.json"), "utf8");
+    const parsed = JSON.parse(raw);
+    if (Array.isArray(parsed)) {
+      curatedSongs = parsed;
+      curatedByKey.clear();
+      for (const item of curatedSongs) {
+        const key = `${normalizeForMatch(cleanTitleForSearch(item.title))}|${normalizeForMatch(primaryArtist(item.artist))}`;
+        const titleOnlyKey = normalizeForMatch(cleanTitleForSearch(item.title));
+        curatedByKey.set(key, item);
+        if (!curatedByKey.has(`title:${titleOnlyKey}`)) {
+          curatedByKey.set(`title:${titleOnlyKey}`, item);
+        }
+      }
+    }
+  } catch (err) {
+    console.warn("songs.json yüklenemedi:", err.message);
+  }
+}
+
+function findCuratedMeta(title, artist) {
+  const key = `${normalizeForMatch(cleanTitleForSearch(title))}|${normalizeForMatch(primaryArtist(artist))}`;
+  if (curatedByKey.has(key)) return curatedByKey.get(key);
+  const titleKey = `title:${normalizeForMatch(cleanTitleForSearch(title))}`;
+  if (curatedByKey.has(titleKey)) return curatedByKey.get(titleKey);
+  return null;
+}
+
+// Thematic emoji fallback for arbitrary Spotify/Deezer tracks not in songs.json
+const EMOJI_RULES = [
+  [/love|ask|kalp|sevda|seviyorum|heart|kiss|opucuk|romantik/, "❤️"],
+  [/night|gece|midnight|moon|ay|dark|karanlik/, "🌙"],
+  [/sun|gunes|summer|yaz|hot|sicak|beach|sahil|plaj/, "☀️"],
+  [/rain|yagmur|storm|firtina|cry|agla|tear|gozyasi|sad|uzgun/, "🌧️"],
+  [/fire|ates|burn|yan|flame|alev|hell/, "🔥"],
+  [/star|yildiz|sky|gok|space|uzay|galaxy|galaksi/, "✨"],
+  [/dance|dans|party|parti|club|kulup|disco/, "💃"],
+  [/money|para|rich|zengin|gold|altin|diamond|elmas|cash/, "💎"],
+  [/car|araba|drive|yol|road|speed|hiz|highway/, "🚗"],
+  [/city|sehir|istanbul|street|sokak|lights|isik/, "🌃"],
+  [/flower|cicek|rose|gul|bahar|spring/, "🌹"],
+  [/sea|deniz|ocean|okyanus|water|su|wave|dalga/, "🌊"],
+  [/time|zaman|clock|saat|forever|sonsuz|memory|hatira/, "⏳"],
+  [/music|muzik|song|sarki|sing|söyle|melody|rock|rap/, "🎵"],
+  [/break|kirik|alone|yalniz|lonely|bye|veda|git|gone/, "💔"],
+  [/king|kral|queen|kralice|crown|tac|boss/, "👑"],
+  [/dream|hayal|ruya|sleep|uyku|fly|uc/, "💭"],
+  [/christmas|noel|snow|kar|winter|kis/, "❄️"],
+];
+
+function deriveEmojiHint(title, artist) {
+  const hay = normalizeForMatch(`${title} ${artist}`);
+  const picked = [];
+  for (const [re, emoji] of EMOJI_RULES) {
+    if (re.test(hay) && !picked.includes(emoji)) {
+      picked.push(emoji);
+      if (picked.length >= 4) break;
+    }
+  }
+  const defaults = ["🎧", "🎵", "✨", "🎤", "🎶"];
+  for (const e of defaults) {
+    if (picked.length >= 3) break;
+    if (!picked.includes(e)) picked.push(e);
+  }
+  return picked.join(" ");
+}
+
+function enrichTrackMetadata(track) {
+  const meta = findCuratedMeta(track.title, track.artist);
+  return {
+    ...track,
+    instrumentalUrl: track.instrumentalUrl || meta?.instrumentalUrl || null,
+    acapellaUrl: track.acapellaUrl || meta?.acapellaUrl || null,
+    lyricsHint: track.lyricsHint || meta?.lyricsHint || null,
+    emojiHint: track.emojiHint || meta?.emojiHint || deriveEmojiHint(track.title, track.artist),
+  };
+}
+
+function maskTitleWords(line, title) {
+  const words = String(cleanTitleForSearch(title) || "")
+    .split(/\s+/)
+    .map((w) => w.trim())
+    .filter((w) => w.length >= 3);
+  let out = String(line || "");
+  for (const w of words) {
+    const escaped = w.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+    out = out.replace(new RegExp(`\\b${escaped}\\b`, "gi"), "_____");
+  }
+  return out;
+}
+
+function extractLyricSnippet(plainLyrics, title) {
+  if (!plainLyrics) return null;
+  const lines = String(plainLyrics)
+    .split(/\r?\n/)
+    .map((l) => l.trim())
+    .filter((l) => l.length >= 14 && l.length <= 120 && !/^\[.*\]$/.test(l));
+  if (lines.length === 0) return null;
+
+  const normTitle = normalizeForMatch(cleanTitleForSearch(title));
+  // Prefer consecutive 2-line snippet that doesn't literally give away the title
+  const nonSpoiler = lines.filter((l) => !normTitle || !normalizeForMatch(l).includes(normTitle));
+  const pool = nonSpoiler.length >= 2 ? nonSpoiler : lines;
+  const start = pool.length > 4 ? Math.min(pool.length - 2, 1) : 0;
+  const picked = pool.slice(start, start + 2);
+  return maskTitleWords(picked.join(" / "), title);
+}
+
+async function fetchLyricsHint(title, artist) {
+  const meta = findCuratedMeta(title, artist);
+  if (meta?.lyricsHint) return meta.lyricsHint;
+
+  const key = `${normalizeForMatch(cleanTitleForSearch(title))}|${normalizeForMatch(primaryArtist(artist))}`;
+  const cached = lyricsCache.get(key);
+  if (cached && cached.expiresAt > Date.now()) {
+    return cached.hint;
+  }
+
+  let hint = null;
+  try {
+    const cleanT = cleanTitleForSearch(title) || title;
+    const firstA = primaryArtist(artist);
+    const url = `https://lrclib.net/api/get?artist_name=${encodeURIComponent(firstA)}&track_name=${encodeURIComponent(cleanT)}`;
+    const json = await fetchJson(url);
+    hint = extractLyricSnippet(json.plainLyrics, title);
+  } catch {
+    // try search fallback
+    try {
+      const q = `${primaryArtist(artist)} ${cleanTitleForSearch(title)}`.trim();
+      const url = `https://lrclib.net/api/search?q=${encodeURIComponent(q)}`;
+      const list = await fetchJson(url);
+      if (Array.isArray(list)) {
+        const hit = list.find((item) => item && item.plainLyrics);
+        if (hit) hint = extractLyricSnippet(hit.plainLyrics, title);
+      }
+    } catch {
+      hint = null;
+    }
+  }
+
+  lyricsCache.set(key, {
+    expiresAt: Date.now() + LYRICS_TTL_MS,
+    hint,
+  });
+  return hint;
+}
 
 function isAllowedAudioHost(hostname) {
   const lower = String(hostname || "").toLowerCase();
@@ -447,14 +603,14 @@ async function handlePlaylistApi(req, res, parsedUrl) {
     const enriched = await mapWithConcurrency(meta.tracks, 8, async (track) => {
       const preview = await resolveTrackPreview(track);
       if (!preview || !preview.previewUrl) return null;
-      return {
+      return enrichTrackMetadata({
         id: track.id,
         title: track.title,
         artist: track.artist,
         previewUrl: preview.previewUrl,
         cover: preview.cover || track.cover || "",
         source: preview.source,
-      };
+      });
     });
 
     const playable = enriched.filter(Boolean);
@@ -505,14 +661,16 @@ async function handleDemoApi(res) {
       for (const item of list) {
         if (!item?.preview || seen.has(item.id)) continue;
         seen.add(item.id);
-        tracks.push({
-          id: `dz-${item.id}`,
-          title: item.title,
-          artist: item.artist?.name || "Bilinmeyen Sanatçı",
-          previewUrl: item.preview,
-          cover: item.album?.cover_medium || item.album?.cover || "",
-          source: "deezer",
-        });
+        tracks.push(
+          enrichTrackMetadata({
+            id: `dz-${item.id}`,
+            title: item.title,
+            artist: item.artist?.name || "Bilinmeyen Sanatçı",
+            previewUrl: item.preview,
+            cover: item.album?.cover_medium || item.album?.cover || "",
+            source: "deezer",
+          })
+        );
       }
     }
 
@@ -536,6 +694,60 @@ async function handleDemoApi(res) {
   } catch (err) {
     return sendJson(res, 502, { error: err.message || "Örnek liste yüklenemedi." });
   }
+}
+
+async function handleCuratedApi(res) {
+  const cached = playlistCache.get("__curated__");
+  if (cached && cached.expiresAt > Date.now()) {
+    return sendJson(res, 200, cached.payload);
+  }
+
+  try {
+    const resolved = await mapWithConcurrency(curatedSongs, 6, async (song, idx) => {
+      const preview = await resolveTrackPreview(song);
+      return {
+        id: `cur-${idx}-${normalizeForMatch(song.title).replace(/\s+/g, "-")}`,
+        title: song.title,
+        artist: song.artist,
+        previewUrl: preview?.previewUrl || null,
+        cover: preview?.cover || "",
+        source: preview?.source || "curated",
+        instrumentalUrl: song.instrumentalUrl || null,
+        acapellaUrl: song.acapellaUrl || null,
+        lyricsHint: song.lyricsHint || null,
+        emojiHint: song.emojiHint || deriveEmojiHint(song.title, song.artist),
+      };
+    });
+
+    if (resolved.length === 0) {
+      throw new Error("Küratörlü şarkı listesi boş.");
+    }
+
+    const payload = {
+      id: "curated",
+      name: "PerverGuess Seçkisi (Söz & Emoji Hazır)",
+      total: resolved.length,
+      tracks: resolved,
+    };
+
+    playlistCache.set("__curated__", {
+      expiresAt: Date.now() + PLAYLIST_TTL_MS,
+      payload,
+    });
+    return sendJson(res, 200, payload);
+  } catch (err) {
+    return sendJson(res, 502, { error: err.message || "Seçki listesi yüklenemedi." });
+  }
+}
+
+async function handleLyricsApi(res, parsedUrl) {
+  const title = parsedUrl.searchParams.get("title") || "";
+  const artist = parsedUrl.searchParams.get("artist") || "";
+  if (!title.trim()) {
+    return sendJson(res, 400, { error: "title gerekli" });
+  }
+  const hint = await fetchLyricsHint(title, artist);
+  return sendJson(res, 200, { lyricsHint: hint });
 }
 
 function handleAudioProxy(req, res, parsedUrl, redirectsLeft = 4) {
@@ -677,6 +889,14 @@ const server = http.createServer((req, res) => {
     return handleDemoApi(res);
   }
 
+  if (pathname === "/api/curated" && req.method === "GET") {
+    return handleCuratedApi(res);
+  }
+
+  if (pathname === "/api/lyrics" && req.method === "GET") {
+    return handleLyricsApi(res, parsedUrl);
+  }
+
   if (pathname === "/api/audio" && req.method === "GET") {
     return handleAudioProxy(req, res, parsedUrl);
   }
@@ -688,6 +908,8 @@ const server = http.createServer((req, res) => {
 
   return serveStatic(res, pathname);
 });
+
+loadCuratedSongs();
 
 server.listen(PORT, HOST, () => {
   console.log(`PerverGuess server running on http://${HOST}:${PORT} (base path: ${BASE_PATH || "/"})`);
