@@ -2,7 +2,7 @@
    PerverGuess — Multi-Mode Music Guessing Game Engine
    Modes:
    - classic (default Time Attack 30s / 60s)
-   - Category 1 (Süre ve Kesit): heardle, reverse, random_snippet, speedrun
+   - Category 1 (Süre ve Kesit): heardle, reverse, random_snippet
    - Category 2 (Ses Manipülasyonu): speed_mod, lofi, stem
    - Category 3 (Bilgi ve Söz): lyrics, emoji
    ===================================================== */
@@ -14,13 +14,6 @@
   const HEARDLE_STEPS = [1, 2, 4, 7, 11, 15];
   const HEARDLE_MAX_SEC = 15;
   const SNIPPET_LEN_SEC = 5;
-  const SPEEDRUN_START_SEC = 60;
-  const SPEEDRUN_BONUS_SEC = 5;
-  const SPEEDRUN_LEVELS = {
-    fast: { label: "HIZLI", startRate: 1.5, step: 0.1, maxRate: 3.0 },
-    turbo: { label: "TURBO", startRate: 2.0, step: 0.15, maxRate: 3.0 },
-    extreme: { label: "3X CHALLENGE", startRate: 3.0, step: 0, maxRate: 3.0 },
-  };
 
   const MODES = {
     classic: {
@@ -62,16 +55,6 @@
       timed: false,
       allowRewind: false,
       note: "Şarkının %20 ile %80'i arasından rastgele sadece 5 saniye çalınır.",
-    },
-    speedrun: {
-      id: "speedrun",
-      name: "Speedrun",
-      label: "Speedrun (60sn)",
-      category: "time",
-      usesAudio: true,
-      timed: true,
-      allowRewind: true,
-      note: "60 sn ile başla! Şarkılar 3x'e kadar hızlanır ve anında geçer (+5 sn).",
     },
     speed_mod: {
       id: "speed_mod",
@@ -162,12 +145,10 @@
     speedPreButtons: Array.from(document.querySelectorAll("[data-speed-rate]")),
     lofiPreButtons: Array.from(document.querySelectorAll("[data-lofi-type]")),
     stemPreButtons: Array.from(document.querySelectorAll("[data-stem-type]")),
-    speedrunPreButtons: Array.from(document.querySelectorAll("[data-speedrun-level]")),
     optClassic: $("opt-classic"),
     optSpeedMod: $("opt-speed_mod"),
     optLofi: $("opt-lofi"),
     optStem: $("opt-stem"),
-    optSpeedrun: $("opt-speedrun"),
     optNote: $("opt-note"),
     optRounds: $("opt-rounds"),
     startBtn: $("startBtn"),
@@ -264,14 +245,13 @@
     playlistId: "",
     tracks: [],
     duration: 60, // for classic mode (30 or 60)
-    totalRounds: 10, // 5, 10, 15, or 20 (hidden in speedrun)
+    totalRounds: 10, // 5, 10, 15, or 20
     sfxEnabled: true,
     volume: 0.8,
 
     // Mode configuration
     mode: "classic",
     speedRate: 0.6,        // 0.6 (slowed) or 1.5 (sped up)
-    speedrunLevel: "extreme", // fast | turbo | extreme (3x)
     lofiType: "underwater", // underwater (400Hz) or bit8
     stemType: "instrumental", // instrumental or acapella
 
@@ -345,19 +325,9 @@
   let vizRaf = null;
   let vizFallbackPhase = 0;
 
-  // In-memory Blob prefetch cache for zero-latency transitions (especially Speedrun)
+  // In-memory Blob prefetch cache for zero-latency transitions
   const prefetchBlobUrls = new Map(); // rawUrl -> blobUrl
   const prefetchInFlight = new Map(); // rawUrl -> AbortController
-
-  function getSpeedrunConfig() {
-    return SPEEDRUN_LEVELS[state.speedrunLevel] || SPEEDRUN_LEVELS.turbo;
-  }
-
-  function getSpeedrunPlaybackRate() {
-    const cfg = getSpeedrunConfig();
-    const rate = cfg.startRate + state.correctCount * cfg.step;
-    return Math.min(cfg.maxRate, Math.round(rate * 100) / 100);
-  }
 
   function clearPrefetchCache() {
     for (const ctrl of prefetchInFlight.values()) {
@@ -500,11 +470,6 @@
       setPitchPreserve(false);
       audio.defaultPlaybackRate = state.speedRate;
       audio.playbackRate = state.speedRate;
-    } else if (state.mode === "speedrun") {
-      const rate = getSpeedrunPlaybackRate();
-      setPitchPreserve(true);
-      audio.defaultPlaybackRate = rate;
-      audio.playbackRate = rate;
     } else {
       setPitchPreserve(true);
       audio.defaultPlaybackRate = 1.0;
@@ -864,9 +829,6 @@
       bonus = hintLevel === 0 ? 50 : hintLevel === 1 ? 25 : 0;
     } else {
       bonus = Math.max(0, Math.round(50 * Math.max(0, 1 - elapsedSec / 15)));
-      if (mode === "speedrun") {
-        bonus += Math.round((getSpeedrunPlaybackRate() - 1) * 50);
-      }
     }
 
     const mult = comboMultiplierForStreak(streakAfter);
@@ -978,14 +940,12 @@
     dom.optSpeedMod.classList.toggle("hidden", modeId !== "speed_mod");
     dom.optLofi.classList.toggle("hidden", modeId !== "lofi");
     dom.optStem.classList.toggle("hidden", modeId !== "stem");
-    dom.optSpeedrun.classList.toggle("hidden", modeId !== "speedrun");
 
     const note = MODES[modeId].note;
     dom.optNote.classList.toggle("hidden", !note);
     dom.optNote.textContent = note;
 
-    // Hide round selector in Speedrun (time-attack endless until 00:00)
-    dom.optRounds.classList.toggle("hidden", modeId === "speedrun");
+    dom.optRounds.classList.remove("hidden");
 
     if (pushHash && window.location.hash !== `#${modeId}`) {
       window.history.replaceState(null, "", `#${modeId}`);
@@ -1181,7 +1141,7 @@
 
   function syncLiveModeBar() {
     const mode = state.mode;
-    const showBar = ["speed_mod", "lofi", "stem", "reverse", "random_snippet", "speedrun"].includes(mode);
+    const showBar = ["speed_mod", "lofi", "stem", "reverse", "random_snippet"].includes(mode);
     dom.gameModeBar.classList.toggle("hidden", !showBar);
 
     dom.liveSpeedToggle.classList.toggle("hidden", mode !== "speed_mod");
@@ -1198,16 +1158,7 @@
       b.classList.toggle("active", b.dataset.liveStem === state.stemType)
     );
 
-    if (mode === "speedrun") {
-      const cfg = getSpeedrunConfig();
-      const rate = getSpeedrunPlaybackRate();
-      const isMax = rate >= cfg.maxRate;
-      const cls = isMax ? "speedrun-max" : "speedrun-hot";
-      updateModeStatusBadge(
-        `${isMax ? "🔥 MAX" : "⚡"} ${cfg.label} • ${rate.toFixed(2)}x HIZ`,
-        cls
-      );
-    } else if (mode === "reverse") {
+    if (mode === "reverse") {
       updateModeStatusBadge("⏪ Tersten çalınıyor — 5 saniyelik nakarat/orta kesit", "info");
     } else if (mode === "random_snippet") {
       updateModeStatusBadge("🎲 Şarkının %20–%80 arasından rastgele 5 saniye", "info");
@@ -1306,8 +1257,8 @@
     audio.src = prefetched || resolvePlayableUrl(chosenUrl);
     audio.volume = state.sfxEnabled ? state.volume : 0;
 
-    // Prefetch upcoming tracks in background so transitions feel instant
-    prefetchUpcomingTracks(state.mode === "speedrun" ? 3 : 1);
+    // Prefetch next track in background so transitions feel instant
+    prefetchUpcomingTracks(1);
 
     const handleLoaded = () => {
       detachTrackListeners();
@@ -1326,13 +1277,6 @@
         startAt = minStart + Math.random() * Math.max(0, maxStart - minStart);
         state.currentClipStart = startAt;
         state.currentSnippetLen = SNIPPET_LEN_SEC;
-      } else if (state.mode === "speedrun") {
-        // Leave enough clip duration at 3x so song doesn't loop immediately
-        const minTail = Math.min(dur * 0.5, 12);
-        const maxStart = Math.max(0, dur - minTail);
-        startAt = Math.random() * maxStart;
-        state.currentClipStart = startAt;
-        state.currentSnippetLen = 0;
       } else {
         const maxStart = Math.max(0, dur - 6);
         startAt = Math.random() * maxStart;
@@ -1527,7 +1471,7 @@
 
   // Defensive playbackRate sync on every play event
   audio.addEventListener("play", () => {
-    if (state.phase === "playing" && (state.mode === "speedrun" || state.mode === "speed_mod")) {
+    if (state.phase === "playing" && state.mode === "speed_mod") {
       applyPlaybackRate();
     }
   });
@@ -1676,7 +1620,6 @@
     renderCount(count);
     playSfx("tick");
 
-    const stepMs = state.mode === "speedrun" ? 380 : 620;
     state.countdownTimer = setInterval(() => {
       count--;
       if (count > 0) {
@@ -1688,7 +1631,7 @@
         playSfx("go");
         beginRound();
       }
-    }, stepMs);
+    }, 620);
   }
 
   function configureGameStageForMode() {
@@ -1724,10 +1667,7 @@
       : state.tracks.slice();
 
     const shuffled = shuffle(eligible);
-    state.pool =
-      state.mode === "speedrun"
-        ? shuffled
-        : shuffled.slice(0, Math.min(state.totalRounds, shuffled.length));
+    state.pool = shuffled.slice(0, Math.min(state.totalRounds, shuffled.length));
     state.totalInRound = state.pool.length;
     state.askedCount = 0;
     state.currentTrack = null;
@@ -1759,7 +1699,7 @@
     if (modeCfg.usesAudio) startVisualizer();
 
     if (modeCfg.timed) {
-      const startSec = state.mode === "speedrun" ? SPEEDRUN_START_SEC : state.duration;
+      const startSec = state.duration;
       state.timerTotalSec = startSec;
       state.endTime = performance.now() + startSec * 1000;
       dom.hudTimer.textContent = formatTimer(startSec);
@@ -1794,10 +1734,7 @@
   }
 
   function updateHudCounters() {
-    const remaining = state.pool.length + (state.currentTrack ? 1 : 0);
-    if (state.mode === "speedrun") {
-      dom.remainingLabel.textContent = `${remaining} şarkı kaldı`;
-    } else if (MODES[state.mode].timed) {
+    if (MODES[state.mode].timed) {
       dom.remainingLabel.textContent = `Tur ${state.askedCount} / ${state.totalInRound}`;
     } else {
       dom.hudTimer.textContent = `${state.askedCount} / ${state.totalInRound}`;
@@ -1882,14 +1819,6 @@
     const earned = calculatePoints(elapsedSec, state.currentHintLevel, state.heardleStepIndex, state.streak);
     state.points += earned;
     state.history.push({ track, status: "correct", elapsed: elapsedSec, pointsEarned: earned });
-
-    if (state.mode === "speedrun") {
-      state.endTime += SPEEDRUN_BONUS_SEC * 1000;
-      state.timerTotalSec = Math.max(state.timerTotalSec, (state.endTime - performance.now()) / 1000);
-      const nextRate = getSpeedrunPlaybackRate();
-      showToast(`+${SPEEDRUN_BONUS_SEC} sn • ${nextRate.toFixed(2)}x ⚡`, "bonus");
-      playSfx("bonus");
-    }
 
     dom.hudScore.classList.remove("bump");
     void dom.hudScore.offsetWidth;
@@ -2011,12 +1940,7 @@
     }
     state.currentTrack = null;
 
-    dom.resultsTag.textContent =
-      reason === "completed"
-        ? state.mode === "speedrun"
-          ? "TÜM LİSTE BİTTİ!"
-          : "TÜM TURLAR BİTTİ!"
-        : "OYUN BİTTİ";
+    dom.resultsTag.textContent = reason === "completed" ? "TÜM TURLAR BİTTİ!" : "OYUN BİTTİ";
     dom.resultsTag.classList.toggle("completed", reason === "completed");
     dom.resultsModeBadge.textContent = MODES[state.mode].label;
     dom.resultsScore.textContent = String(state.points);
@@ -2280,17 +2204,6 @@
     btn.addEventListener("click", () => {
       state.stemType = btn.dataset.stemType;
       dom.stemPreButtons.forEach((b) => {
-        const active = b === btn;
-        b.classList.toggle("active", active);
-        b.setAttribute("aria-checked", String(active));
-      });
-    });
-  });
-
-  dom.speedrunPreButtons.forEach((btn) => {
-    btn.addEventListener("click", () => {
-      state.speedrunLevel = btn.dataset.speedrunLevel;
-      dom.speedrunPreButtons.forEach((b) => {
         const active = b === btn;
         b.classList.toggle("active", active);
         b.setAttribute("aria-checked", String(active));

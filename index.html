@@ -13,7 +13,7 @@
     href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Space+Grotesk:wght@500;600;700&display=swap"
     rel="stylesheet"
   />
-  <link rel="stylesheet" href="styles.css?v=20270101a" />
+  <link rel="stylesheet" href="styles.css?v=20270101c" />
 </head>
 <body>
   <!-- Subtle ambient neon background -->
@@ -165,18 +165,11 @@
                       <span class="mode-desc">Reverse • 5 sn tersten</span>
                     </span>
                   </button>
-                  <button type="button" class="mode-card" data-mode="random_snippet" aria-pressed="false">
+                  <button type="button" class="mode-card mode-card-wide" data-mode="random_snippet" aria-pressed="false">
                     <span class="mode-icon">🎲</span>
                     <span class="mode-meta">
                       <span class="mode-name">Rastgele Kesit</span>
                       <span class="mode-desc">%20–%80 arası 5 sn</span>
-                    </span>
-                  </button>
-                  <button type="button" class="mode-card" data-mode="speedrun" aria-pressed="false">
-                    <span class="mode-icon">🚀</span>
-                    <span class="mode-meta">
-                      <span class="mode-name">Speedrun (60sn)</span>
-                      <span class="mode-desc">Her doğru +5 sn</span>
                     </span>
                   </button>
                 </div>
@@ -281,26 +274,10 @@
               </button>
             </div>
 
-            <!-- Speedrun intensity pre-selector -->
-            <div id="opt-speedrun" class="rounds-wrap hidden">
-              <span class="rounds-label">SPEEDRUN ZORLUĞU</span>
-              <div class="duration-group speedrun-group" role="radiogroup" aria-label="Speedrun hız zorluğu">
-                <button type="button" class="sub-option" data-speedrun-level="fast" role="radio" aria-checked="false">
-                  ⚡ Hızlı (1.5x → 3x)
-                </button>
-                <button type="button" class="sub-option" data-speedrun-level="turbo" role="radio" aria-checked="false">
-                  🚀 Turbo (2x → 3x)
-                </button>
-                <button type="button" class="sub-option active" data-speedrun-level="extreme" role="radio" aria-checked="true">
-                  🔥 3x Sabit
-                </button>
-              </div>
-            </div>
-
             <!-- Mode summary note for other modes -->
             <div id="opt-note" class="mode-note hidden"></div>
 
-            <!-- Round count selector (hidden in Speedrun mode) -->
+            <!-- Round count selector -->
             <div id="opt-rounds" class="rounds-wrap">
               <span class="rounds-label">TUR SAYISI</span>
               <div class="duration-group rounds-group" role="radiogroup" aria-label="Tur sayısı">
@@ -583,6 +560,6 @@
     </section>
   </main>
 
-  <script src="app.js?v=20270101b"></script>
+  <script src="app.js?v=20270101c"></script>
 </body>
 </html>

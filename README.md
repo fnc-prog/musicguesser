@@ -13,7 +13,6 @@ Canlı adres: **https://prensesperver.com/musicguesser/**
 - **Kademeli Süre (Heardle):** `1s → 2s → 4s → 7s → 11s → 15s` adımları ve 15 saniyelik dilimlere bölünmüş ilerleme çubuğu.
 - **Tersine Sarılmış (Reverse):** Web Audio API (`decodeAudioData` + `Float32Array.reverse()`) ile nakarat/orta kısımdan 5 saniye tersten oynatma.
 - **Rastgele Kesit:** Şarkının `%20–%80` arasından rastgele 5 saniyelik kesit.
-- **Speedrun (60sn):** Her doğru tahminde süreye `+5` saniye eklenir.
 
 ### 2. Ses Manipülasyonu
 - **Slowed / Sped Up:** Canlı `Slowed (0.6x)` / `Sped Up (1.5x)` geçişi (`preservesPitch = false` ile doğal pitch değişimi).
