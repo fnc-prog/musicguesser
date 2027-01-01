@@ -17,9 +17,9 @@
   const SPEEDRUN_START_SEC = 60;
   const SPEEDRUN_BONUS_SEC = 5;
   const SPEEDRUN_LEVELS = {
-    fast: { label: "HIZLI", startRate: 1.15, step: 0.07, maxRate: 1.85 },
-    turbo: { label: "TURBO", startRate: 1.35, step: 0.09, maxRate: 2.0 },
-    extreme: { label: "EKSTREM", startRate: 1.6, step: 0.11, maxRate: 2.25 },
+    fast: { label: "HIZLI", startRate: 1.5, step: 0.1, maxRate: 3.0 },
+    turbo: { label: "TURBO", startRate: 2.0, step: 0.15, maxRate: 3.0 },
+    extreme: { label: "3X CHALLENGE", startRate: 3.0, step: 0, maxRate: 3.0 },
   };
 
   const MODES = {
@@ -71,7 +71,7 @@
       usesAudio: true,
       timed: true,
       allowRewind: true,
-      note: "60 sn ile başla! Şarkılar her doğruda hızlanır ve anında geçer (+5 sn).",
+      note: "60 sn ile başla! Şarkılar 3x'e kadar hızlanır ve anında geçer (+5 sn).",
     },
     speed_mod: {
       id: "speed_mod",
@@ -271,7 +271,7 @@
     // Mode configuration
     mode: "classic",
     speedRate: 0.6,        // 0.6 (slowed) or 1.5 (sped up)
-    speedrunLevel: "turbo", // fast | turbo | extreme
+    speedrunLevel: "extreme", // fast | turbo | extreme (3x)
     lofiType: "underwater", // underwater (400Hz) or bit8
     stemType: "instrumental", // instrumental or acapella
 
