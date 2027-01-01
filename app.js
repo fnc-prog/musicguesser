@@ -486,29 +486,49 @@
     return curve;
   }
 
+  let activeLoadedHandler = null;
+  let activeErrorHandler = null;
+
+  function setPitchPreserve(val) {
+    if ("preservesPitch" in audio) audio.preservesPitch = val;
+    if ("mozPreservesPitch" in audio) audio.mozPreservesPitch = val;
+    if ("webkitPreservesPitch" in audio) audio.webkitPreservesPitch = val;
+  }
+
+  function applyPlaybackRate() {
+    if (state.mode === "speed_mod") {
+      setPitchPreserve(false);
+      audio.defaultPlaybackRate = state.speedRate;
+      audio.playbackRate = state.speedRate;
+    } else if (state.mode === "speedrun") {
+      const rate = getSpeedrunPlaybackRate();
+      setPitchPreserve(true);
+      audio.defaultPlaybackRate = rate;
+      audio.playbackRate = rate;
+    } else {
+      setPitchPreserve(true);
+      audio.defaultPlaybackRate = 1.0;
+      audio.playbackRate = 1.0;
+    }
+  }
+
+  function detachTrackListeners() {
+    if (activeLoadedHandler) {
+      audio.removeEventListener("loadedmetadata", activeLoadedHandler);
+      activeLoadedHandler = null;
+    }
+    if (activeErrorHandler) {
+      audio.removeEventListener("error", activeErrorHandler);
+      activeErrorHandler = null;
+    }
+  }
+
   function configureAudioGraphForMode(usingRealStem = false) {
     const ctx = ensureAudioContext();
     if (!ctx || !modeInputGain || !analyser) return;
 
     clearFxGraph();
-
-    // Reset HTML5 playback pitch/speed defaults
-    const setPitchPreserve = (val) => {
-      if ("preservesPitch" in audio) audio.preservesPitch = val;
-      if ("mozPreservesPitch" in audio) audio.mozPreservesPitch = val;
-      if ("webkitPreservesPitch" in audio) audio.webkitPreservesPitch = val;
-    };
-
-    if (state.mode === "speed_mod") {
-      setPitchPreserve(false);
-      audio.playbackRate = state.speedRate;
-    } else if (state.mode === "speedrun") {
-      setPitchPreserve(true);
-      audio.playbackRate = getSpeedrunPlaybackRate();
-    } else {
-      setPitchPreserve(true);
-      audio.playbackRate = 1.0;
-    }
+    applyPlaybackRate();
 
     if (state.mode === "lofi") {
       try {
@@ -664,9 +684,11 @@
     reverseBuffer = null;
     clearPrefetchCache();
 
+    detachTrackListeners();
     audio.pause();
+    audio.defaultPlaybackRate = 1.0;
     audio.playbackRate = 1.0;
-    if ("preservesPitch" in audio) audio.preservesPitch = true;
+    setPitchPreserve(true);
     clearFxGraph();
     stopVisualizer();
     stopSummaryAudio();
@@ -1278,6 +1300,7 @@
     dom.audioLoader.classList.remove("hidden");
     dom.audioLoaderText.textContent = "";
 
+    detachTrackListeners();
     audio.pause();
     const prefetched = !usingRealStem ? prefetchBlobUrls.get(chosenUrl) : null;
     audio.src = prefetched || resolvePlayableUrl(chosenUrl);
@@ -1287,6 +1310,7 @@
     prefetchUpcomingTracks(state.mode === "speedrun" ? 3 : 1);
 
     const handleLoaded = () => {
+      detachTrackListeners();
       if (seq !== state.audioLoadSeq || state.currentTrack !== track || state.phase !== "playing") return;
       const dur = Number.isFinite(audio.duration) && audio.duration > 6 ? audio.duration : 30;
       let startAt = 0;
@@ -1302,6 +1326,13 @@
         startAt = minStart + Math.random() * Math.max(0, maxStart - minStart);
         state.currentClipStart = startAt;
         state.currentSnippetLen = SNIPPET_LEN_SEC;
+      } else if (state.mode === "speedrun") {
+        // Leave enough clip duration at 3x so song doesn't loop immediately
+        const minTail = Math.min(dur * 0.5, 12);
+        const maxStart = Math.max(0, dur - minTail);
+        startAt = Math.random() * maxStart;
+        state.currentClipStart = startAt;
+        state.currentSnippetLen = 0;
       } else {
         const maxStart = Math.max(0, dur - 6);
         startAt = Math.random() * maxStart;
@@ -1315,7 +1346,16 @@
         // ignore
       }
 
-      audio.play().catch(() => {});
+      // Re-apply AFTER audio.load() because HTML5 load() resets playbackRate to defaultPlaybackRate (1.0)
+      applyPlaybackRate();
+      audio
+        .play()
+        .then(() => {
+          if (seq === state.audioLoadSeq && state.phase === "playing") {
+            applyPlaybackRate();
+          }
+        })
+        .catch(() => {});
       dom.audioLoader.classList.add("hidden");
       state.audioErrorCount = 0;
 
@@ -1337,6 +1377,7 @@
     };
 
     const handleError = () => {
+      detachTrackListeners();
       if (seq !== state.audioLoadSeq || state.currentTrack !== track || state.phase !== "playing") return;
       dom.audioLoader.classList.add("hidden");
       state.audioErrorCount++;
@@ -1347,9 +1388,12 @@
       }
     };
 
+    activeLoadedHandler = handleLoaded;
+    activeErrorHandler = handleError;
     audio.addEventListener("loadedmetadata", handleLoaded, { once: true });
     audio.addEventListener("error", handleError, { once: true });
     audio.load();
+    applyPlaybackRate();
   }
 
   async function playReverseTrack(track, seq) {
@@ -1453,6 +1497,7 @@
     } catch {
       // ignore
     }
+    applyPlaybackRate();
     audio.play().catch(() => {});
 
     if (state.mode === "heardle") {
@@ -1476,8 +1521,16 @@
     } catch {
       // ignore
     }
+    applyPlaybackRate();
     audio.play().catch(() => {});
   }
+
+  // Defensive playbackRate sync on every play event
+  audio.addEventListener("play", () => {
+    if (state.phase === "playing" && (state.mode === "speedrun" || state.mode === "speed_mod")) {
+      applyPlaybackRate();
+    }
+  });
 
   // Loop preview smoothly in continuous audio modes
   audio.addEventListener("ended", () => {
@@ -2249,10 +2302,7 @@
   dom.liveSpeedButtons.forEach((btn) => {
     btn.addEventListener("click", () => {
       state.speedRate = parseFloat(btn.dataset.liveSpeed);
-      if ("preservesPitch" in audio) audio.preservesPitch = false;
-      if ("mozPreservesPitch" in audio) audio.mozPreservesPitch = false;
-      if ("webkitPreservesPitch" in audio) audio.webkitPreservesPitch = false;
-      audio.playbackRate = state.speedRate;
+      applyPlaybackRate();
       syncLiveModeBar();
       dom.guessInput.focus();
     });
